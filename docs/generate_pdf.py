@@ -206,7 +206,7 @@ story += [
     Spacer(1, 1.6 * cm),
     table(["", ""], [
         ["Project", "devops-ai-agent  (~/devops-ai-agent)"],
-        ["Model", "GLM 5.3  (z-ai/glm-5.3) via the bundled model gateway "
+        ["Model", "GLM 5.3  (glm-5.3) via the bundled model gateway "
                   "(proxy/) to ModelGo"],
         ["Language", "Python 3.10+ (stdlib tools + openai SDK + python-dotenv)"],
         ["Phases complete", "1 – 15  (Phase 15: zero-setup model gateway — "
@@ -360,7 +360,7 @@ model gateway (proxy/) — holds the ModelGo key server-side
    v
 ModelGo (https://api.modelgo.ai/v1)
    v
-GLM 5.3 (z-ai/glm-5.3)
+GLM 5.3 (glm-5.3)
 """, cap="The full request flow, from the terminal to the model and back."),
     H2("Module map"),
     table(["Path", "Responsibility"], [
@@ -462,7 +462,7 @@ self.client = OpenAI(
 # defaults (agent/agent.py)
 DEFAULT_PROXY_URL = None                    # set to the deployed gateway /v1 URL
 MODELGO_API_BASE_URL = "https://api.modelgo.ai/v1"
-DEFAULT_MODEL = "z-ai/glm-5.3"
+DEFAULT_MODEL = "glm-5.3"
 """, cap="The two config lines that make the openai SDK speak to the gateway."),
     P("Swapping to another ModelGo catalog model later is a one-line change "
       "(an env var today); moving to any other OpenAI-compatible provider "
@@ -1464,7 +1464,7 @@ python3 -m venv .venv
         "~/.devops-ai-agent/config.json (agent/config.py — tolerant reads: "
         "a missing or corrupt file degrades to defaults, never a crash); "
         "(3) the MODELGO_MODEL env var (shell or .env); (4) the "
-        "built-in default (z-ai/glm-5.3).",
+        "built-in default (glm-5.3).",
         "Any model in the ModelGo catalog works; pick a tool-caller (the "
         "agent is a tool-use loop) and mind that an investigation makes "
         "several calls per run.",
@@ -1532,7 +1532,7 @@ python3 -m venv .venv
     H2("Example session"),
     *code_text("""
 DevOps AI Agent (Phase 14 — 61 read-only tools, persistent investigations)
-Model:   z-ai/glm-5.3
+Model:   glm-5.3
 Backend: https://model-gateway.example.com/v1   (the bundled proxy)
 Store:   /home/you/.devops-ai-agent/investigations
 Tools:   docker_images, docker_inspect, docker_logs, docker_ps, ...

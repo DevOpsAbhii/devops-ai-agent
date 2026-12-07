@@ -126,7 +126,7 @@ model gateway (proxy/) .......... OpenAI-compatible proxy, holds the
    ▼
 ModelGo (https://api.modelgo.ai/v1)
    ▼
-GLM 5.3 (z-ai/glm-5.3)
+GLM 5.3 (glm-5.3)
 ```
 
 Module map:
@@ -390,7 +390,7 @@ Notes:
 
 ## 3. Why GLM 5.3
 
-- GLM 5.3 (`z-ai/glm-5.3` on ModelGo) is a capable, cost-effective
+- GLM 5.3 (`glm-5.3` on ModelGo) is a capable, cost-effective
   general model — with strong instruction-following and **function-calling**
   support, which the tool loop has demonstrated live in every phase.
 - Reached through the bundled model gateway and ModelGo's single
@@ -407,7 +407,7 @@ The agent talks to **one endpoint**:
 POST https://<the model gateway>/v1/chat/completions
 ```
 
-with model `z-ai/glm-5.3` and standard `tools` / `tool` messages. The
+with model `glm-5.3` and standard `tools` / `tool` messages. The
 gateway (`proxy/` in this repository) is a tiny OpenAI-compatible proxy the
 maintainer deploys once: it holds the single real **ModelGo** key as a
 server-side environment variable, rate-limits per client, and streams
@@ -433,7 +433,7 @@ restriction. Four ways to set the model — the first one set wins:
 2. `/model <name>` in the REPL — saves it to `~/.devops-ai-agent/config.json`
    so every future run uses it
 3. `MODELGO_MODEL` (shell or `.env`)
-4. built-in default (`z-ai/glm-5.3`)
+4. built-in default (`glm-5.3`)
 
 ```bash
 export MODELGO_MODEL=anthropic/claude-sonnet-5      # any ModelGo catalog name
@@ -550,7 +550,7 @@ Optional overrides (defaults shown):
 ```
 MODELGO_API_KEY=sk-...                               # power users: call ModelGo directly, skip the gateway
 MODELGO_BASE_URL=https://<your-gateway>/v1           # or any OpenAI-compatible endpoint (e.g. local Ollama)
-MODELGO_MODEL=z-ai/glm-5.3                           # any ModelGo catalog name
+MODELGO_MODEL=glm-5.3                           # any ModelGo catalog name
 AGENT_STORE_DIR=~/.devops-ai-agent/investigations   # (Phase 7) where records are saved
 AGENT_CHAT_DIR=~/.devops-ai-agent/conversations     # (Phase 11) where conversations are saved
 PROMETHEUS_URL=http://prometheus:9090               # (Phase 8) enables prom_query
@@ -631,7 +631,7 @@ Example session:
 
 ```
 DevOps AI Agent (Phase 15 — 61 read-only tools, persistent investigations)
-Model:   z-ai/glm-5.3
+Model:   glm-5.3
 Backend: https://model-gateway.example.com/v1  (the bundled proxy — holds the ModelGo key)
 Store:   /home/you/.devops-ai-agent/investigations
 Chats:   /home/you/.devops-ai-agent/conversations

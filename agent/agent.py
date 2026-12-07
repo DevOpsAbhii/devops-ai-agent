@@ -93,7 +93,7 @@ MODELGO_API_BASE_URL = "https://api.modelgo.ai/v1"
 # the proxy uses it only to identify/rate-limit/rotate the shipped client —
 # the real ModelGo key never leaves the server.
 CLIENT_TOKEN = "devopsiq"
-DEFAULT_MODEL = "z-ai/glm-5.3"
+DEFAULT_MODEL = "glm-5.3"
 PLACEHOLDER_KEY = "your_key_here"
 
 # Safety valve: the model gets at most this many tool-use turns before we stop.

@@ -244,7 +244,7 @@ devopsiq "docker container checkout keeps exiting, investigate"
 # ---- 3. model choice --------------------------------------------------------- #
 story += [
     H1("3. Choose your model"),
-    P("The default is z-ai/glm-5.3 — a cheap, reliable tool-caller (the "
+    P("The default is glm-5.3 — a cheap, reliable tool-caller (the "
       "agent is a tool-use loop, so pick a model with solid function "
       "calling; an investigation makes several calls per run, so "
       "price-per-call multiplies). Four ways to change it — the first "
@@ -255,7 +255,7 @@ story += [
          "~/.devops-ai-agent/config.json — every future run"],
         ["3", "MODELGO_MODEL env var (or .env)", "Every run on this "
          "machine"],
-        ["4", "built-in default (z-ai/glm-5.3)", "Fallback"],
+        ["4", "built-in default (glm-5.3)", "Fallback"],
     ], [1.9 * cm, 6.6 * cm, 8.0 * cm]),
     *code_text("""
 # per-run override:
@@ -282,7 +282,7 @@ devopsiq
 """, cap="Banner shows the model, backend, store location, and 61 tools."),
     *code_text("""
 DevOps AI Agent (Phase 15 — 61 read-only tools, persistent investigations)
-Model:   z-ai/glm-5.3
+Model:   glm-5.3
 Backend: https://model-gateway.example.com/v1   (the bundled proxy)
 Store:   /home/you/.devops-ai-agent/investigations
 
