@@ -212,8 +212,8 @@ gh run view <run-id> --json status,conclusion,jobs \\
 curl -s https://pypi.org/pypi/devopsiq/json | python3 -c "
 import json, sys
 d = json.load(sys.stdin)
-print('latest:', d['info']['version'])          # → 0.1.6
-print('all:   ', sorted(d['releases'].keys()))  # → ['0.1.0', ..., '0.1.6']
+print('latest:', d['info']['version'])          # → 0.1.7
+print('all:   ', sorted(d['releases'].keys()))  # → ['0.1.0', ..., '0.1.7']
 "
 
 # or just open:  https://pypi.org/project/devopsiq/
@@ -224,15 +224,14 @@ python3 -m venv /tmp/smoke-$$ && /tmp/smoke-$$/bin/pip install \\
   --no-cache-dir devopsiq==X.Y.Z
 /tmp/smoke-$$/bin/pip show devopsiq | grep Version   # → X.Y.Z
 
-# keyless path — record commands must work with no key:
-cd /tmp && OPENROUTER_API_KEY= /tmp/smoke-$$/bin/devopsiq /report
+# zero-setup path — no key, no .env anywhere:
+cd /tmp && /tmp/smoke-$$/bin/devopsiq /report
 #   → "(no investigation recorded)", exit 0
 
-# question path without a key must fail LOUD, exit 1:
-OPENROUTER_API_KEY= /tmp/smoke-$$/bin/devopsiq "why is it down?"
-
-# full path with a real key:
-OPENROUTER_API_KEY=sk-or-... /tmp/smoke-$$/bin/devopsiq \\
+# full question path through the model gateway (needs DEFAULT_PROXY_URL
+# baked into the release and the gateway live; before that, questions
+# exit 1 with the "No model backend configured" message):
+/tmp/smoke-$$/bin/devopsiq \\
   --json "docker container checkout keeps exiting, investigate"
 """, cap="--no-cache-dir matters: pip otherwise reuses a stale cached wheel."),
     H2("2.4 GHCR — image tags and architectures"),
