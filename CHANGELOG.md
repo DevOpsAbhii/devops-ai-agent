@@ -6,6 +6,44 @@ versions follow [SemVer](https://semver.org/). Each version is published
 automatically when its `vX.Y.Z` tag is pushed (see
 `.github/workflows/release.yml`): PyPI + a multi-arch Docker image.
 
+## [0.1.7] — 2026-12-07
+
+### Added
+- **Zero-setup model gateway (Phase 15)**: users no longer configure any
+  API key. A new `proxy/` service — a small OpenAI-compatible FastAPI
+  gateway — holds the single real ModelGo key server-side, injects it
+  upstream (`api.modelgo.com/v1`), rate-limits per client (429 + a
+  Retry-After header, which the agent's retry logic already honors), and
+  streams SSE answers straight back. The shipped agent sends a
+  non-secret capability token (`CLIENT_TOKEN`) that the gateway can
+  rotate/revoke independently; the real key never leaves the gateway host
+  and nothing about a request body is logged. `pip install devopsiq` and
+  the Docker image become zero-setup once `DEFAULT_PROXY_URL` in
+  `agent/agent.py` points at the deployed gateway.
+
+### Changed
+- **Backend swap: OpenRouter → ModelGo.** The OpenAI-compatible client is
+  unchanged; only the endpoint moved. Env vars renamed: `OPENROUTER_API_KEY`
+  → `MODELGO_API_KEY` (now **optional** — set it to call ModelGo directly
+  and bypass the gateway), `OPENROUTER_BASE_URL` → `MODELGO_BASE_URL`
+  (endpoint override: a self-run gateway or an offline Ollama),
+  `OPENROUTER_MODEL` → `MODELGO_MODEL`. "Model-less mode" now means "no
+  backend configured at all" (gateway URL not deployed and no personal key)
+  instead of "no key"; the model ladder (`--model` > config.json >
+  `MODELGO_MODEL` > default) is unchanged.
+- Tests: new `test_proxy.py` (7 — key injection + body relay verbatim,
+  upstream error pass-through, streamed SSE relay, 502 without a server
+  key, client-token enforcement, 429 rate limit with Retry-After; needs
+  fastapi from `proxy/requirements.txt`, skips without it) and 4 reworked
+  keyless tests (keyless client via a proxy URL, personal key targets
+  ModelGo direct). Suite: 234 → 243, green.
+- Docs: README sections 3/4 rewritten (gateway + ModelGo), install and env
+  sections now zero-setup, architecture diagram and module map gain the
+  `proxy/` row, roadmap gains Phase 15, limitations note the gateway
+  dependency. INTEGRATION.md: env-var reference, CI example without model
+  secrets, Docker commands. `.env.example`, the user guide PDF source, the
+  release guide smoke tests, and the feedback issue template updated.
+
 ## [0.1.6] — 2026-09-27
 
 ### Added
