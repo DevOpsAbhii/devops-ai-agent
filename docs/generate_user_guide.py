@@ -156,9 +156,9 @@ story += [
         ["Docker image", "ghcr.io/devopsabhii/devops-ai-agent  (public, "
                          "amd64 + arm64)"],
         ["Requires", "Python 3.10+ (or just Docker) · MIT license"],
-        ["Key needed?", "No — the agent runs keyless for record commands "
-                        "and the tool layer; only model questions need "
-                        "an OpenRouter API key"],
+        ["Key needed?", "No — zero setup: model questions go through the "
+                        "bundled gateway (proxy/), which holds the ModelGo "
+                        "key server-side; no key on your machine, ever"],
         ["Generated", TODAY],
     ], [3.6 * cm, 12.9 * cm]),
     PageBreak(),
@@ -179,7 +179,6 @@ devopsiq /report
     H2("1.2 Docker (everything bundled — CLIs included)"),
     *code_text("""
 docker run --rm -it \\
-  -e OPENROUTER_API_KEY=sk-or-... \\
   -v "$HOME/.kube:/home/agent/.kube:ro" \\
   -v agent-records:/data \\
   ghcr.io/devopsabhii/devops-ai-agent --json "check the cluster"
@@ -217,32 +216,26 @@ python3 -m venv .venv
 
 # ---- 2. credentials --------------------------------------------------------- #
 story += [
-    H1("2. Set up credentials (or none at all)"),
-    H2("2.1 With an OpenRouter API key (full agent)"),
-    *code_text("""
-# option A — a .env file next to the install (or in the repo for source installs):
-cp .env.example .env 2>/dev/null || true
-echo 'OPENROUTER_API_KEY=sk-or-v1-...' >> .env
-
-# option B — your shell:
-export OPENROUTER_API_KEY=sk-or-v1-...
-""", cap="Get a key at openrouter.ai/keys. Never commit the key anywhere."),
-    H2("2.2 No key? The agent still runs (model-less mode)"),
+    H1("2. Credentials — none needed"),
+    H2("2.1 Out of the box: zero setup"),
     *bullets([
-        "The REPL starts without a key: it prints a [setup] notice and "
-        "continues.",
-        "Record commands work fully: /investigate, /investigation, "
-        "/investigations, /report, /endinvestigation.",
-        "The entire 58-tool library works (as a Python package or via "
-        "the investigation records).",
-        "Only questions to the model exit 1 with a loud setup message — "
-        "you never get a silent failure or an invented answer.",
+        "The agent ships pointed at the project's model gateway (proxy/), "
+        "which holds the real ModelGo key server-side — install and ask.",
+        "Questions, record commands, and the whole tool layer all work "
+        "with no key, no .env, no account.",
+        "The gateway rate-limits per client (429 + Retry-After, retried "
+        "automatically) and never logs request bodies.",
     ]),
-    H2("2.3 No OpenRouter? Point it at anything OpenAI-compatible"),
+    H2("2.2 Power users: your own ModelGo key"),
+    *code_text("""
+# calls ModelGo directly, bypassing the gateway (your own billing):
+echo 'MODELGO_API_KEY=sk-...' >> .env
+""", cap="Get a key in the ModelGo console. Never commit the key anywhere."),
+    H2("2.3 No gateway? Point it at anything OpenAI-compatible"),
     *code_text("""
 # local Ollama — free and offline:
-export OPENROUTER_BASE_URL=http://localhost:11434/v1
-export OPENROUTER_MODEL=llama3.2        # any Ollama model that does tools
+export MODELGO_BASE_URL=http://localhost:11434/v1
+export MODELGO_MODEL=llama3.2           # any Ollama model that does tools
 devopsiq "docker container checkout keeps exiting, investigate"
 """, cap="Same client, same agent — only the endpoint changes."),
     PageBreak(),
@@ -260,7 +253,7 @@ story += [
         ["1", "--model NAME flag", "One run only"],
         ["2", "/model <name> (REPL command)", "Saves to "
          "~/.devops-ai-agent/config.json — every future run"],
-        ["3", "OPENROUTER_MODEL env var (or .env)", "Every run on this "
+        ["3", "MODELGO_MODEL env var (or .env)", "Every run on this "
          "machine"],
         ["4", "built-in default (z-ai/glm-5.3)", "Fallback"],
     ], [1.9 * cm, 6.6 * cm, 8.0 * cm]),
@@ -286,11 +279,11 @@ story += [
     H2("4.1 Interactive REPL"),
     *code_text("""
 devopsiq
-""", cap="Banner shows the model, backend, store location, and 58 tools."),
+""", cap="Banner shows the model, backend, store location, and 61 tools."),
     *code_text("""
-DevOps AI Agent (Phase 9 — 58 read-only tools, persistent investigations)
+DevOps AI Agent (Phase 15 — 61 read-only tools, persistent investigations)
 Model:   z-ai/glm-5.3
-Backend: https://openrouter.ai/api/v1
+Backend: https://model-gateway.example.com/v1   (the bundled proxy)
 Store:   /home/you/.devops-ai-agent/investigations
 
 You: The checkout service container keeps exiting in Docker. Investigate.
@@ -334,9 +327,9 @@ devopsiq /report                                     # slash commands work one-s
     ]),
     H2("4.3 Verify your install in 30 seconds"),
     *code_text("""
-devopsiq /report                                  # works with NO key → "(no investigation recorded)"
+devopsiq /report                                  # zero setup → "(no investigation recorded)"
 devopsiq /model                                   # shows the active model
-devopsiq "what files changed in the last commit?" # needs the key + git installed
+devopsiq "what files changed in the last commit?" # needs the backend + git installed
 """, cap="If the first line works, the install is good."),
     PageBreak(),
 ]
@@ -345,22 +338,27 @@ devopsiq "what files changed in the last commit?" # needs the key + git installe
 story += [
     H1("5. When something doesn't work"),
     table(["Symptom", "Meaning", "Fix"], [
-        ["[input] OPENROUTER_API_KEY is not set (exit 1 on a question)",
-         "Model-less mode: you asked the model something with no key",
-         "Add the key (section 2.1) or use /report-style commands, "
-         "which work keyless"],
-        ["[input] OPENROUTER_API_KEY still has the placeholder value",
+        ["[setup] No model backend configured (exit 1 on a question)",
+         "The gateway URL isn't deployed/baked in and no personal key "
+         "is set",
+         "Point MODELGO_BASE_URL at a running gateway, or set "
+         "MODELGO_API_KEY (section 2.2); /report-style commands work "
+         "regardless"],
+        ["[setup] MODELGO_API_KEY still has the placeholder value",
          "The .env still says your_key_here",
-         "Replace your_key_here with the real sk-or-v1-... key"],
+         "Replace your_key_here with the real key — or remove the line "
+         "to use the default gateway"],
         ["[error] The API key was rejected (HTTP 401)",
-         "The key is wrong, expired, or revoked",
-         "Re-check the key at openrouter.ai/keys; mind shell exports "
-         "override .env"],
-        ["[error] The OpenRouter API returned an error (HTTP 4xx/5xx) "
+         "A personal key is wrong/expired, or the gateway rotated its "
+         "client token",
+         "Re-check MODELGO_API_KEY; if you don't have one, the gateway's "
+         "PROXY_API_TOKEN may need re-syncing with the shipped "
+         "CLIENT_TOKEN"],
+        ["[error] The model API returned an error (HTTP 4xx/5xx) "
          "after several seconds",
          "Transient failures are retried 3× with backoff before this "
          "message appears",
-         "Retry later; persistent 5xx = OpenRouter-side issue"],
+         "Retry later; persistent 5xx = upstream provider issue"],
         ["Tool error: k8s_get...: kubectl: command not found",
          "That domain's CLI isn't installed",
          "Install the CLI (section 1.4) — or ignore if you don't use "

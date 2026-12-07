@@ -206,13 +206,16 @@ story += [
     Spacer(1, 1.6 * cm),
     table(["", ""], [
         ["Project", "devops-ai-agent  (~/devops-ai-agent)"],
-        ["Model", "GLM 5.3  (z-ai/glm-5.3) via OpenRouter"],
+        ["Model", "GLM 5.3  (z-ai/glm-5.3) via the bundled model gateway "
+                  "(proxy/) to ModelGo"],
         ["Language", "Python 3.10+ (stdlib tools + openai SDK + python-dotenv)"],
-        ["Phases complete", "1 – 10  (Phase 10: Distribution — PyPI package + prebuilt Docker image)"],
+        ["Phases complete", "1 – 15  (Phase 15: zero-setup model gateway — "
+                            "no API key on any user's machine)"],
         ["Tools", "61 real, read-only tools across 15 domains"],
-        ["Latest release", "v0.1.2 — devopsiq on PyPI + GHCR image "
-                           "(multi-arch); model-less mode, model-choice "
-                           "ladder, and retry/backoff on transient failures"],
+        ["Latest release", "v0.1.7 — devopsiq on PyPI + GHCR image "
+                           "(multi-arch); zero-setup via the model gateway, "
+                           "ModelGo backend, approval gate, streaming, "
+                           "conversation persistence"],
         ["Generated", TODAY],
     ], [4.2 * cm, 12.3 * cm]),
     Spacer(1, 2.2 * cm),
@@ -246,8 +249,9 @@ story += [
       "AutoGen, CrewAI or MCP anywhere."),
     H2("What the agent does today (Phases 1–10)"),
     *bullets([
-        "Holds a conversation with GLM 5.3 through OpenRouter's "
-        "OpenAI-compatible endpoint.",
+        "Holds a conversation with GLM 5.3 through the bundled model "
+        "gateway (proxy/) to ModelGo's OpenAI-compatible endpoint — with "
+        "no API key on the user's machine.",
         "Has 61 real, read-only tools across fifteen domains: host facts, "
         "Kubernetes (12), Linux system (4), Docker + Compose (10), "
         "Terraform (3), Helm (3), Argo CD (2), Istio (1), Trivy (1), "
@@ -270,12 +274,12 @@ story += [
         "(console command devopsiq) and a prebuilt multi-arch Docker image "
         "(ghcr.io/devopsabhii/devops-ai-agent) — both cut automatically by "
         "a tag-driven release workflow.",
-        "Runs without an API key (model-less mode): the agent constructs "
-        "with client=None, record commands (/report, /investigations) and "
-        "the whole tool layer work, and only the chat path raises — loudly "
-        "naming OPENROUTER_API_KEY. Any OpenAI-compatible endpoint works "
-        "instead of OpenRouter, including a local Ollama (OPENROUTER_BASE_URL "
-        "+ OPENROUTER_MODEL).",
+        "Needs no API key at all (Phase 15): the agent talks to the "
+        "bundled model gateway (proxy/), which holds the ModelGo key "
+        "server-side and rate-limits per client — install and ask. Power "
+        "users set MODELGO_API_KEY to call ModelGo directly, or "
+        "MODELGO_BASE_URL to point at any OpenAI-compatible endpoint, "
+        "including a local Ollama.",
     ]),
     H2("Read-only by design"),
     P("Every tool is a static, allowlisted command template — the model can "
@@ -352,7 +356,9 @@ agent/agent.py (DevOpsAgent) .... system prompt + conversation history
    |        +- model answers in plain text? -- yes --> done
    |              (safety cap: max 10 tool-use turns, then abort)
    v
-OpenRouter (https://openrouter.ai/api/v1)
+model gateway (proxy/) — holds the ModelGo key server-side
+   v
+ModelGo (https://api.modelgo.com/v1)
    v
 GLM 5.3 (z-ai/glm-5.3)
 """, cap="The full request flow, from the terminal to the model and back."),
@@ -426,37 +432,40 @@ story += [
       "environment, a deliberately minimal dependency list, secret handling "
       "from the first day, and one chokepoint where the model is called."),
     H2("Dependencies"),
-    P("The dependency list is two packages. OpenRouter exposes an "
-      "OpenAI-compatible API, so the official OpenAI SDK is the only client "
-      "library needed; python-dotenv loads .env without touching shell "
-      "state."),
+    P("The dependency list is two packages. ModelGo — reached through the "
+      "bundled gateway — exposes an OpenAI-compatible API, so the official "
+      "OpenAI SDK is the only client library needed; python-dotenv loads "
+      ".env without touching shell state."),
     *code("requirements.txt", "config"),
     *code(".env.example", "config"),
     H2("Secrets and configuration rules"),
     *bullets([
-        ".env is gitignored; the API key is never hard-coded, printed or "
-        "logged.",
+        ".env is gitignored; a personal MODELGO_API_KEY is never hard-coded, "
+        "printed or logged — and the default path needs no key at all.",
         "Configuration resolution order is explicit argument > environment "
         "> default (in DevOpsAgent.__init__).",
         "A placeholder key is rejected with a clear message, so a copied "
         ".env.example cannot silently fail at the API.",
-        "If OPENROUTER_API_KEY is already set in the shell, the shell value "
+        "If MODELGO_API_KEY is already set in the shell, the shell value "
         "wins and .env is not consulted.",
     ]),
-    H2("Pointing the OpenAI SDK at OpenRouter"),
+    H2("Pointing the OpenAI SDK at the gateway"),
     *code_text("""
 from openai import OpenAI
 
-# OpenRouter exposes an OpenAI-compatible API, so the official OpenAI
-# SDK is a drop-in client — just pointed at OpenRouter's base URL.
-self.client = OpenAI(api_key=self.api_key, base_url=self.base_url)
+# ModelGo — behind the bundled gateway — is OpenAI-compatible, so the
+# official OpenAI SDK stays a drop-in client.
+self.client = OpenAI(
+    api_key=self.api_key or CLIENT_TOKEN, base_url=self.base_url
+)
 
 # defaults (agent/agent.py)
-DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+DEFAULT_PROXY_URL = None                    # set to the deployed gateway /v1 URL
+MODELGO_API_BASE_URL = "https://api.modelgo.com/v1"
 DEFAULT_MODEL = "z-ai/glm-5.3"
-""", cap="The two config lines that make the openai SDK speak to OpenRouter."),
-    P("Swapping to another OpenRouter model later is a one-line change (an "
-      "env var today); moving to any other OpenAI-compatible provider "
+""", cap="The two config lines that make the openai SDK speak to the gateway."),
+    P("Swapping to another ModelGo catalog model later is a one-line change "
+      "(an env var today); moving to any other OpenAI-compatible provider "
       "changes only agent/agent.py configuration."),
     PageBreak(),
 ]
@@ -1420,7 +1429,6 @@ story += [
 pipx install devopsiq        # or: pip install devopsiq (PyPI)
 
 docker run --rm \
-  -e OPENROUTER_API_KEY=sk-or-... \
   -v "$HOME/.kube:/home/agent/.kube:ro" \
   -v agent-records:/data \
   ghcr.io/devopsabhii/devops-ai-agent --json "check the cluster"
@@ -1438,7 +1446,7 @@ python3 -m venv .venv
 .venv/bin/pip install --upgrade pip
 .venv/bin/pip install -r requirements.txt
 
-cp .env.example .env   # then edit: OPENROUTER_API_KEY=sk-or-...
+# no .env needed — the model goes through the bundled gateway (proxy/)
 """, cap="Setup — Python 3.10+, plus the CLIs of the domains you use."),
     P("Recommended CLIs, by domain: kubectl (configured context; "
       "metrics-server for top) for Kubernetes; systemctl/journalctl/ss/ps "
@@ -1448,24 +1456,24 @@ cp .env.example .env   # then edit: OPENROUTER_API_KEY=sk-or-...
       "monitoring; ansible-inventory / ansible-playbook for Ansible. Each "
       "tool reports its exact error if the CLI is missing, so the agent "
       "runs with whatever subset you have."),
-    H2("Model choice and model-less mode"),
+    H2("Model choice and the zero-setup backend"),
     *bullets([
         "The model is set by a 4-rung ladder — the first one set wins: "
         "(1) the --model flag for a single run; (2) the /model <name> "
         "REPL command, which saves a default to "
         "~/.devops-ai-agent/config.json (agent/config.py — tolerant reads: "
         "a missing or corrupt file degrades to defaults, never a crash); "
-        "(3) the OPENROUTER_MODEL env var (shell or .env); (4) the "
+        "(3) the MODELGO_MODEL env var (shell or .env); (4) the "
         "built-in default (z-ai/glm-5.3).",
-        "Any model on OpenRouter works; pick a tool-caller (the agent is "
-        "a tool-use loop) and mind that an investigation makes several "
-        "calls per run.",
-        "OPENROUTER_BASE_URL points the same client at any "
+        "Any model in the ModelGo catalog works; pick a tool-caller (the "
+        "agent is a tool-use loop) and mind that an investigation makes "
+        "several calls per run.",
+        "MODELGO_BASE_URL points the same client at any "
         "OpenAI-compatible endpoint — e.g. a local Ollama "
         "(http://localhost:11434/v1) for a free, offline agent.",
-        "No key at all: the agent starts model-less — record commands and "
-        "the tool layer work; only questions exit 1 naming "
-        "OPENROUTER_API_KEY.",
+        "No key at all: the default path goes through the bundled gateway "
+        "(proxy/), which holds the ModelGo key server-side — install and "
+        "ask; power users set MODELGO_API_KEY to go direct.",
     ]),
     H2("Resilient model calls (retries)"),
     *bullets([
@@ -1525,7 +1533,7 @@ cp .env.example .env   # then edit: OPENROUTER_API_KEY=sk-or-...
     *code_text("""
 DevOps AI Agent (Phase 14 — 61 read-only tools, persistent investigations)
 Model:   z-ai/glm-5.3
-Backend: https://openrouter.ai/api/v1
+Backend: https://model-gateway.example.com/v1   (the bundled proxy)
 Store:   /home/you/.devops-ai-agent/investigations
 Tools:   docker_images, docker_inspect, docker_logs, docker_ps, ...
 

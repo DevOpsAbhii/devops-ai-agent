@@ -24,8 +24,7 @@ at production with a real kubeconfig — the worst it can do is read.
 
 ```bash
 pipx install devopsiq        # or: pip install devopsiq
-export OPENROUTER_API_KEY=sk-or-...    # or put it in a .env next to your cwd
-devopsiq --json "why is api-5d6f crash-looping?"
+devopsiq --json "why is api-5d6f crash-looping?"   # no key, no .env — zero setup
 ```
 
 **No-Python — prebuilt Docker image** (bundles kubectl, helm, gh, trivy,
@@ -33,7 +32,6 @@ git, curl, docker CLI):
 
 ```bash
 docker run --rm \
-  -e OPENROUTER_API_KEY=sk-or-... \
   -v "$HOME/.kube:/home/agent/.kube:ro" \
   -v agent-records:/data \
   -v /var/run/docker.sock:/var/run/docker.sock \
@@ -47,7 +45,7 @@ git clone https://github.com/DevOpsAbhii/devops-ai-agent.git
 cd devops-ai-agent
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-cp .env.example .env        # then edit: OPENROUTER_API_KEY=sk-or-...
+# no .env needed — the model goes through the bundled gateway (proxy/)
 ```
 
 Install only the CLIs for the domains you will investigate with (each tool
@@ -75,7 +73,7 @@ workstation. The tools execute locally.
 # continue a prior run (picks up the newest in-progress record)
 .venv/bin/python main.py --resume --json --out update.json "any progress?"
 
-# per-run model override (any OpenRouter model)
+# per-run model override (any ModelGo catalog model)
 .venv/bin/python main.py --model openai/gpt-5.2 --json "..."
 ```
 
@@ -86,7 +84,7 @@ workstation. The tools execute locally.
 | `--out PATH` | Writes that same JSON to an exact file (for pipelines that want a known location); stdout stays the human-readable report |
 | `--store-dir DIR` | Where investigation records auto-save for this run (env: `AGENT_STORE_DIR`; default `~/.devops-ai-agent/investigations/`) |
 | `--resume` | Restore the newest conversation (messages replay into the model's context, and its linked investigation record loads back); with no open conversation, falls back to the newest in-progress record |
-| `--model NAME` | Override the model for this run (highest model precedence; then `~/.devops-ai-agent/config.json`, then `OPENROUTER_MODEL`, then the built-in default) |
+| `--model NAME` | Override the model for this run (highest model precedence; then `~/.devops-ai-agent/config.json`, then `MODELGO_MODEL`, then the built-in default) |
 | Slash commands | Work one-shot too: `python main.py /report`, `/investigations`, `/conversations`, `/model`, … |
 | Retries | Transient model-call failures (timeouts, connection errors, 429s honoring `Retry-After`, 5xx) retry up to 3× with exponential backoff 2s→4s→8s + jitter before surfacing; client 4xx (a rejected key, most notably) fail immediately. Budget for ~15s of retry delay in your subprocess `timeout=` |
 
@@ -128,7 +126,7 @@ jobs:
         - ${{ github.workspace }}:/w
       options: --user root   # needed only to write the report into $GITHUB_WORKSPACE
     env:
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      # no model secret needed — the agent talks to the model gateway
       # optional tool enablement, per runner:
       # PROMETHEUS_URL / LOKI_URL / GRAFANA_URL / NEW_RELIC_API_KEY / NEW_RELIC_ACCOUNT_ID
     steps:
@@ -159,7 +157,9 @@ Notes:
   scope one to a read-only ServiceAccount — the agent only reads, but your
   kubeconfig should still be least-privilege. For docker/compose tools,
   mount `/var/run/docker.sock`.
-- **Secrets**: only `OPENROUTER_API_KEY` is needed for the model.
+- **Secrets**: none are required for the model (the gateway holds its key
+  server-side); set `MODELGO_API_KEY` only if you want direct ModelGo
+  billing per runner.
   Monitoring/New Relic tools are enabled per-runner via the env vars above.
 - **Version pinning**: pin `:latest` to a release tag like
   `ghcr.io/devopsabhii/devops-ai-agent:0.1.0` in production workflows.
@@ -200,7 +200,6 @@ there, plus your kubeconfig:
 
 ```bash
 docker run --rm \
-  -e OPENROUTER_API_KEY=sk-or-... \
   -v "$HOME/.kube:/home/agent/.kube:ro" \
   -v agent-records:/data \
   ghcr.io/devopsabhii/devops-ai-agent --json "why is api-5d6f crash-looping?"
@@ -228,7 +227,7 @@ The agent is importable — no subprocess, no CLI:
 ```python
 from agent.agent import DevOpsAgent
 
-agent = DevOpsAgent()          # reads OPENROUTER_API_KEY etc. from the env
+agent = DevOpsAgent()          # zero-setup: talks to the model gateway;
 answer = agent.ask("docker container checkout keeps exiting, investigate")
 print(answer)                  # the agent's report (markdown)
 
@@ -318,8 +317,9 @@ environment config only, pinned curl argv, percent-encoded queries.
 
 | Variable | Enables | Notes |
 | --- | --- | --- |
-| `OPENROUTER_API_KEY` | the model itself | required; `.env` or shell (shell wins) |
-| `OPENROUTER_MODEL` | model choice | default `z-ai/glm-5.3`; any OpenRouter model, one line |
+| `MODELGO_API_KEY` | direct ModelGo access | **optional**; set it to bypass the gateway and use your own ModelGo billing (`.env` or shell, shell wins) |
+| `MODELGO_BASE_URL` | endpoint override | default: the bundled gateway (`DEFAULT_PROXY_URL`); with a personal key, default `https://api.modelgo.com/v1`; any OpenAI-compatible `/v1` URL works (e.g. local Ollama) |
+| `MODELGO_MODEL` | model choice | default `z-ai/glm-5.3`; any ModelGo catalog model, one line |
 | `AGENT_CONFIG_FILE` | model-preference file | override for `~/.devops-ai-agent/config.json` (the `/model` command's save target); tests use tmp paths |
 | `AGENT_STORE_DIR` | record persistence | default `~/.devops-ai-agent/investigations/` |
 | `AGENT_CHAT_DIR` | conversation persistence | default `~/.devops-ai-agent/conversations/`; conversations auto-save after every exchange and auto-restore at startup |

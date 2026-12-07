@@ -5,7 +5,7 @@
 [![Release](https://github.com/DevOpsAbhii/devops-ai-agent/actions/workflows/release.yml/badge.svg)](https://github.com/DevOpsAbhii/devops-ai-agent/actions/workflows/release.yml)
 [![Docker](https://img.shields.io/badge/ghcr-devops--ai--agent-2496ED?logo=docker&logoColor=white)](https://github.com/DevOpsAbhii/devops-ai-agent/pkgs/container/devops-ai-agent)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-234%20offline-brightgreen)](https://github.com/DevOpsAbhii/devops-ai-agent/actions/workflows/release.yml)
+[![Tests](https://img.shields.io/badge/tests-243%20offline-brightgreen)](https://github.com/DevOpsAbhii/devops-ai-agent/actions/workflows/release.yml)
 
 An AI agent that investigates real DevOps problems. The end goal: ask it
 something like *"Why is my Kubernetes pod in CrashLoopBackOff?"* and have it
@@ -44,10 +44,10 @@ vulnerability scanning, Helm releases (list/status/history), Argo CD
 [`devopsiq` package on PyPI](https://pypi.org/project/devopsiq/) and a
 prebuilt multi-arch Docker image (`ghcr.io/devopsabhii/devops-ai-agent`) —
 both cut automatically by pushing a `v*` tag (test gate → PyPI via Trusted
-Publishing + GHCR in parallel). **No API key? The agent still runs:** it
-starts in model-less mode — record commands (`/report`, `/investigations`)
-and the whole 61-tool layer work without a key; only questions to the model
-need one. The repository is git-tracked.
+Publishing + GHCR in parallel). **No API key — none, ever:** the agent ships
+pointed at the bundled model gateway (`proxy/`), which holds the ModelGo key
+server-side, so installing and asking is zero-setup; power users can set
+`MODELGO_API_KEY` to call ModelGo directly. The repository is git-tracked.
 Every phase still built from scratch — no LangChain, LangGraph,
 AutoGen, CrewAI, or MCP.
 
@@ -70,7 +70,8 @@ execution + evidence feedback work — instead of depending on a framework
 for it.
 
 Today the agent:
-- holds a conversation with **GLM 5.3** through **OpenRouter**;
+- holds a conversation with **GLM 5.3** through the **bundled model gateway**
+  (`proxy/`) to **ModelGo** — with no key configured on the user's machine;
 - has **61 real, read-only tools** across fifteen domains: host facts,
   Kubernetes (12 tools), Linux system (4), Docker + Compose (10),
   Terraform (3), Helm (3), Argo CD (2), Istio (1), security/Trivy (1),
@@ -120,7 +121,10 @@ agent/agent.py (DevOpsAgent) .... system prompt + conversation history
    │        └─ model answers in plain text? ── yes ─▶ done
    │              (safety cap: max 10 tool-use turns, then abort)
    ▼
-OpenRouter (https://openrouter.ai/api/v1)
+model gateway (proxy/) .......... OpenAI-compatible proxy, holds the
+   │                             ModelGo key server-side (zero setup)
+   ▼
+ModelGo (https://api.modelgo.com/v1)
    ▼
 GLM 5.3 (z-ai/glm-5.3)
 ```
@@ -167,6 +171,7 @@ Module map:
 | `pyproject.toml`            | Package `devopsiq`: metadata, MIT, console script `devopsiq = main:main` (Phase 10) |
 | `Dockerfile`                | Prebuilt image: slim base + kubectl/helm/trivy/gh + app, non-root, `/data` record store (Phase 10) |
 | `.github/workflows/release.yml` | Tag-driven release: test gate → PyPI (Trusted Publishing) + GHCR multi-arch (Phase 10) |
+| `proxy/`                   | The model gateway: OpenAI-compatible proxy holding the ModelGo key server-side — the reason users need no key (Phase 15) |
 | `docs/generate_pdf.py`      | Builds the project documentation PDF from live source |
 | `docs/generate_release_guide.py` | Builds the release & update playbook PDF |
 
@@ -385,33 +390,41 @@ Notes:
 
 ## 3. Why GLM 5.3
 
-- GLM 5.3 (`z-ai/glm-5.3` on OpenRouter) is a capable, cost-effective
+- GLM 5.3 (`z-ai/glm-5.3` on ModelGo) is a capable, cost-effective
   general model — with strong instruction-following and **function-calling**
   support, which the tool loop has demonstrated live in every phase.
-- Served by Zhipu AI through a single OpenRouter endpoint, so there is no
-  separate vendor API to manage.
+- Reached through the bundled model gateway and ModelGo's single
+  OpenAI-compatible endpoint, so there is no separate vendor API to manage
+  — and nothing to configure on the user's machine.
 - An investigation loop sends many tokens (system prompt, tool schemas, tool
   output, history); GLM 5.3 keeps that cost sustainable.
 
-## 4. How OpenRouter fits
+## 4. How the model backend fits — and why users need no key
 
-[OpenRouter](https://openrouter.ai) is a model gateway: one API key, one
-OpenAI-compatible endpoint, access to many models. We call
+The agent talks to **one endpoint**:
 
 ```
-POST https://openrouter.ai/api/v1/chat/completions
+POST https://<the model gateway>/v1/chat/completions
 ```
 
 with model `z-ai/glm-5.3` and standard `tools` / `tool` messages. The
-official `openai` Python SDK works as our client with two config lines:
+gateway (`proxy/` in this repository) is a tiny OpenAI-compatible proxy the
+maintainer deploys once: it holds the single real **ModelGo** key as a
+server-side environment variable, rate-limits per client, and streams
+answers straight back. The official `openai` Python SDK stays the agent's
+client — pointed at the gateway by default:
 
 ```python
-OpenAI(api_key=..., base_url="https://openrouter.ai/api/v1")
+OpenAI(api_key=CLIENT_TOKEN, base_url=DEFAULT_PROXY_URL)
 ```
 
-Swapping to another OpenRouter model later is a one-liner (env var, `/model`
-command, or `--model` flag); moving to any other OpenAI-compatible provider
-changes only `agent/agent.py` configuration.
+The shipped `CLIENT_TOKEN` is deliberately not a secret — it identifies the
+client so the gateway can rate-limit and revoke it; the real ModelGo key
+never leaves the gateway host. **End users install `devopsiq` and ask —
+there is no key, no `.env`, no account.**
+
+**Power users:** set `MODELGO_API_KEY` and the agent calls ModelGo directly
+(`https://api.modelgo.com/v1`), bypassing the gateway with your own billing.
 
 **Your model, your choice.** The default is baked in as a fallback, never a
 restriction. Four ways to set the model — the first one set wins:
@@ -419,11 +432,11 @@ restriction. Four ways to set the model — the first one set wins:
 1. `--model NAME` flag (one run: `devopsiq --model openai/gpt-5.2 "why?"`)
 2. `/model <name>` in the REPL — saves it to `~/.devops-ai-agent/config.json`
    so every future run uses it
-3. `OPENROUTER_MODEL` (shell or `.env`)
+3. `MODELGO_MODEL` (shell or `.env`)
 4. built-in default (`z-ai/glm-5.3`)
 
 ```bash
-export OPENROUTER_MODEL=anthropic/claude-sonnet-5   # or openai/gpt-5.2, google/gemini-2.5-pro, ...
+export MODELGO_MODEL=anthropic/claude-sonnet-5      # any ModelGo catalog name
 devopsiq /model openai/gpt-5.2                      # or save a default from the REPL
 ```
 
@@ -433,13 +446,13 @@ imagination instead of gathering evidence); and an investigation makes
 several model calls per run, so price-per-call multiplies — that is why the
 default is a cheap, reliable tool-caller rather than the biggest model.
 
-**No OpenRouter at all?** `OPENROUTER_BASE_URL` points the same client at
-any OpenAI-compatible endpoint — including a local one. Ollama, free and
+**No gateway at all?** `MODELGO_BASE_URL` points the same client at any
+OpenAI-compatible endpoint — including a local one. Ollama, free and
 offline:
 
 ```bash
-export OPENROUTER_BASE_URL=http://localhost:11434/v1
-export OPENROUTER_MODEL=llama3.2          # any Ollama model that does tools
+export MODELGO_BASE_URL=http://localhost:11434/v1
+export MODELGO_MODEL=llama3.2             # any Ollama model that does tools
 devopsiq "docker container checkout keeps exiting, investigate"
 ```
 
@@ -453,8 +466,7 @@ error if its CLI is missing, so a partial install is fine).
 
 ```bash
 pipx install devopsiq        # or: pip install devopsiq
-export OPENROUTER_API_KEY=sk-or-...
-devopsiq --json "why is api-5d6f crash-looping?"
+devopsiq --json "why is api-5d6f crash-looping?"   # that's it — no key, no .env
 ```
 
 The console command is `devopsiq`; the importable package is
@@ -465,7 +477,6 @@ docker CLI):**
 
 ```bash
 docker run --rm \
-  -e OPENROUTER_API_KEY=sk-or-... \
   -v "$HOME/.kube:/home/agent/.kube:ro" \
   -v agent-records:/data \
   ghcr.io/devopsabhii/devops-ai-agent --json "why is api-5d6f crash-looping?"
@@ -506,16 +517,14 @@ Recommended CLIs, by domain:
 | New Relic    | `curl` + `NEW_RELIC_API_KEY` / `NEW_RELIC_ACCOUNT_ID` env vars |
 | Ansible      | `ansible-inventory`, `ansible-playbook`          |
 
-### No API key? You still have the tools
+### No setup. No key. Ever.
 
-The model is the only part that needs a key — the agent builds without one
-(model-less mode), and two things keep working:
+The gateway holds the ModelGo key server-side, so a fresh install has
+nothing to configure — questions, record commands, and the tool layer all
+work out of the box. Two paths are still deliberately key-free:
 
-- **Record commands**: `devopsiq /report`, `devopsiq /investigations`, and
-  the same commands inside the REPL, all work with no key configured. Only
-  actual questions exit 1 with the setup message naming `OPENROUTER_API_KEY`.
-- **The whole 61-tool layer** via the Python library, with no model and no
-  key (see INTEGRATION.md):
+- **The whole 61-tool layer** via the Python library, with no model at all
+  (see INTEGRATION.md):
 
 ```python
 import agent.agent                            # registers every tool
@@ -524,26 +533,24 @@ from tools.registry import execute_tool
 print(execute_tool("k8s_pods", '{"namespace": "prod"}'))
 ```
 
-And the fully key-free *agent* path is a local model (Ollama example in
-section 4 above) — no cloud account needed at all.
+- **A fully offline agent path**: point `MODELGO_BASE_URL` at a local model
+  (Ollama example in section 4 above) — no cloud account needed at all.
 
-## 6. Environment setup
+## 6. Environment setup (all optional)
+
+A fresh install needs nothing: the model goes through the bundled gateway
+(section 4). Create a `.env` only to override the defaults:
 
 ```bash
-cp .env.example .env     # then edit it
-```
-
-`.env` must contain your real key — get one at <https://openrouter.ai/keys>:
-
-```
-OPENROUTER_API_KEY=sk-or-...
+cp .env.example .env     # optional — only if you change something below
 ```
 
 Optional overrides (defaults shown):
 
 ```
-OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
-OPENROUTER_MODEL=z-ai/glm-5.3
+MODELGO_API_KEY=sk-...                               # power users: call ModelGo directly, skip the gateway
+MODELGO_BASE_URL=https://<your-gateway>/v1           # or any OpenAI-compatible endpoint (e.g. local Ollama)
+MODELGO_MODEL=z-ai/glm-5.3                           # any ModelGo catalog name
 AGENT_STORE_DIR=~/.devops-ai-agent/investigations   # (Phase 7) where records are saved
 AGENT_CHAT_DIR=~/.devops-ai-agent/conversations     # (Phase 11) where conversations are saved
 PROMETHEUS_URL=http://prometheus:9090               # (Phase 8) enables prom_query
@@ -553,11 +560,10 @@ NEW_RELIC_API_KEY=NRAK-...                          # (Phase 9) NerdGraph user k
 NEW_RELIC_ACCOUNT_ID=1234567                        # (Phase 9) numeric account id
 ```
 
-`.env` is gitignored; the API key is never hard-coded in Python, printed, or
-logged. If `OPENROUTER_API_KEY` is already set in your shell, the shell value
-wins and `.env` is not consulted. Without any key the agent still starts in
-model-less mode (record commands + the tool layer — see "No API key?" in
-section 5). Kubernetes tools use kubectl's own config
+`.env` is gitignored; a personal `MODELGO_API_KEY` is never hard-coded in
+Python, printed, or logged, and a shell-set value wins over `.env`. The real
+ModelGo key for the default path lives only on the gateway host
+(`proxy/README.md`). Kubernetes tools use kubectl's own config
 (`~/.kube/config` or `KUBECONFIG`); no agent-side config is needed.
 
 ## 7. How to run the agent
@@ -624,9 +630,9 @@ are identical in both modes.
 Example session:
 
 ```
-DevOps AI Agent (Phase 14 — 61 read-only tools, persistent investigations)
+DevOps AI Agent (Phase 15 — 61 read-only tools, persistent investigations)
 Model:   z-ai/glm-5.3
-Backend: https://openrouter.ai/api/v1
+Backend: https://model-gateway.example.com/v1  (the bundled proxy — holds the ModelGo key)
 Store:   /home/you/.devops-ai-agent/investigations
 Chats:   /home/you/.devops-ai-agent/conversations
 Tools:   ansible_inventory, ansible_playbook_tasks, aws_identity,
@@ -702,6 +708,11 @@ handled locally and never reach the model.
   retried before chunks start flowing (Phase 12 context: the connect/auth
   phase); a connection drop mid-stream surfaces as an error, since a
   partially streamed answer cannot be replayed cleanly.
+- **The default model path goes through the maintained gateway.** If the
+  gateway is unreachable, model questions fail with a connection error
+  while the tool layer and record commands keep working; operators remove
+  that dependency by pointing `MODELGO_BASE_URL` at ModelGo directly (with
+  a personal `MODELGO_API_KEY`) or at a local Ollama.
 - **Read-only is enforced by construction today.** No mutating tool exists;
   the gate they must pass through is already in place (Phase 14): a tool
   declared mutating has every call confirmed by the human operator
@@ -761,7 +772,7 @@ handled locally and never reach the model.
   Verified end-to-end against the published package.
 - **Model choice + resilient calls (v0.1.2). ✅ Done.** The model is
   set by a 4-rung ladder — `--model` flag > `/model`-saved config file
-  (`~/.devops-ai-agent/config.json`) > `OPENROUTER_MODEL` > baked-in
+  (`~/.devops-ai-agent/config.json`) > `MODELGO_MODEL` > baked-in
   default — and transient model-call failures (timeouts, connection
   errors, 429s, 5xx) retry with exponential backoff (2s→4s→8s + jitter,
   honoring a 429's Retry-After); a rejected key fails immediately.
@@ -795,6 +806,12 @@ handled locally and never reach the model.
   auto-deny, one approval covers identical actions for the session, and
   every decision lands in a session audit (`/approvals`) plus a JSONL
   file next to the investigation store.
+- **Phase 15 — zero-setup model gateway. ✅ Done.** ModelGo behind a
+  self-hosted OpenAI-compatible gateway (`proxy/`): the real key lives
+  server-side, per-client rate limits answer 429 + Retry-After, and the
+  shipped client token rotates independently of billing — users install
+  `devopsiq` and ask with no API key, no `.env`, no account. Power users
+  set `MODELGO_API_KEY` to call ModelGo directly.
 - **Later — deeper cloud/observability reads** (storage, LBs, databases;
   New Relic dashboards/entities, Prometheus range queries) behind the
   same patterns; first real mutating tools behind the Phase 14 gate when

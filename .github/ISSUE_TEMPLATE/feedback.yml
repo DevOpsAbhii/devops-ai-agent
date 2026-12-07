@@ -20,13 +20,14 @@ body:
     validations:
       required: true
   - type: dropdown
-    id: api-key
+    id: model-backend
     attributes:
-      label: Did you have an OpenRouter API key?
+      label: How did the model connection work for you?
       options:
-        - "Yes"
-        - "No — used model-less mode (record commands + tools)"
-        - "No — pointed it at a local Ollama instead"
+        - "Zero setup — it just worked (default gateway)"
+        - "Failed to reach the model gateway"
+        - "Used my own MODELGO_API_KEY (direct ModelGo)"
+        - "Pointed MODELGO_BASE_URL at a local Ollama"
   - type: textarea
     id: tried
     attributes:
