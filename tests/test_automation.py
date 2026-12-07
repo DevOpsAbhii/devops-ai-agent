@@ -132,16 +132,16 @@ class AgentDelegateTests(unittest.TestCase):
     """DevOpsAgent.investigation_report_json() routes to the same record."""
 
     def setUp(self):
-        self._old_key = os.environ.get("OPENROUTER_API_KEY")
-        os.environ["OPENROUTER_API_KEY"] = "test-key-for-offline-tests"
+        self._old_key = os.environ.get("MODELGO_API_KEY")
+        os.environ["MODELGO_API_KEY"] = "test-key-for-offline-tests"
         self.agent = DevOpsAgent()
         self.addCleanup(self._restore_key)
         inv_tools.set_store(None)
 
     def _restore_key(self):
-        os.environ.pop("OPENROUTER_API_KEY", None)
+        os.environ.pop("MODELGO_API_KEY", None)
         if self._old_key is not None:
-            os.environ["OPENROUTER_API_KEY"] = self._old_key
+            os.environ["MODELGO_API_KEY"] = self._old_key
         inv_tools.finish_investigation()
         inv_tools.set_store(None)
 
@@ -178,17 +178,17 @@ class OneShotCliTests(unittest.TestCase):
     """main.parse_args and main.run_one_shot (stubbed client, no network)."""
 
     def setUp(self):
-        self._old_key = os.environ.get("OPENROUTER_API_KEY")
-        os.environ["OPENROUTER_API_KEY"] = "test-key-for-offline-tests"
+        self._old_key = os.environ.get("MODELGO_API_KEY")
+        os.environ["MODELGO_API_KEY"] = "test-key-for-offline-tests"
         self.agent = DevOpsAgent()
         self.agent.client.chat.completions = StubChat("investigation complete.")
         self.addCleanup(self._restore_key)
         inv_tools.set_store(None)
 
     def _restore_key(self):
-        os.environ.pop("OPENROUTER_API_KEY", None)
+        os.environ.pop("MODELGO_API_KEY", None)
         if self._old_key is not None:
-            os.environ["OPENROUTER_API_KEY"] = self._old_key
+            os.environ["MODELGO_API_KEY"] = self._old_key
         inv_tools.finish_investigation()
         inv_tools.set_store(None)
 
@@ -269,42 +269,69 @@ class OneShotCliTests(unittest.TestCase):
 
 
 class KeylessTests(unittest.TestCase):
-    """Model-less mode: no API key configured.
+    """Zero-setup mode: no personal key configured.
 
-    The agent must still construct (record commands + tool layer never call
-    the model); only the chat path raises, and the CLI reports it loudly.
+    Without MODELGO_API_KEY the agent targets the bundled proxy and still
+    constructs (record commands + tool layer never call the model). The one
+    state that stays model-less is "no backend at all" — no proxy URL yet
+    (DEFAULT_PROXY_URL unset) and no personal key — where only the chat path
+    raises and the CLI reports it loudly.
     """
 
     def setUp(self):
-        self._old_key = os.environ.get("OPENROUTER_API_KEY")
-        os.environ.pop("OPENROUTER_API_KEY", None)
+        # MODELGO_BASE_URL="" forces the "no backend configured" state even
+        # after DEFAULT_PROXY_URL is deployed (an empty value still wins).
+        self._old_key = os.environ.get("MODELGO_API_KEY")
+        self._old_url = os.environ.get("MODELGO_BASE_URL")
+        os.environ.pop("MODELGO_API_KEY", None)
+        os.environ["MODELGO_BASE_URL"] = ""
         self.addCleanup(self._restore_key)
         inv_tools.set_store(None)
 
     def _restore_key(self):
-        os.environ.pop("OPENROUTER_API_KEY", None)
+        os.environ.pop("MODELGO_API_KEY", None)
+        os.environ.pop("MODELGO_BASE_URL", None)
         if self._old_key is not None:
-            os.environ["OPENROUTER_API_KEY"] = self._old_key
+            os.environ["MODELGO_API_KEY"] = self._old_key
+        if self._old_url is not None:
+            os.environ["MODELGO_BASE_URL"] = self._old_url
         inv_tools.finish_investigation()
         inv_tools.set_store(None)
 
     def test_agent_constructs_without_a_key(self):
         agent = DevOpsAgent()
         self.assertIsNone(agent.client)
-        self.assertIn("OPENROUTER_API_KEY", agent.model_error)
+        self.assertIn("backend", agent.model_error)
         self.assertTrue(agent.tools)  # the tool layer is fully usable
 
     def test_placeholder_key_is_also_model_less(self):
-        os.environ["OPENROUTER_API_KEY"] = "your_key_here"
+        os.environ["MODELGO_API_KEY"] = "your_key_here"
         agent = DevOpsAgent()
         self.assertIsNone(agent.client)
         self.assertIn("placeholder", agent.model_error)
 
-    def test_ask_without_key_raises_loud(self):
+    def test_keyless_with_a_proxy_url_builds_a_keyless_client(self):
+        os.environ["MODELGO_BASE_URL"] = "http://localhost:8000/v1"
+        agent = DevOpsAgent()
+        self.assertIsNotNone(agent.client)
+        self.assertIsNone(agent.model_error)
+        self.assertEqual(agent.base_url, "http://localhost:8000/v1")
+        # No personal key: the client sends the shipped capability token.
+        self.assertEqual(agent.client.api_key, agent_module.CLIENT_TOKEN)
+
+    def test_personal_key_targets_modelgo_directly(self):
+        os.environ.pop("MODELGO_BASE_URL", None)  # undo setUp's ""
+        os.environ["MODELGO_API_KEY"] = "sk-personal-test"
+        agent = DevOpsAgent()
+        self.assertIsNotNone(agent.client)
+        self.assertEqual(agent.base_url, agent_module.MODELGO_API_BASE_URL)
+        self.assertEqual(agent.client.api_key, "sk-personal-test")
+
+    def test_ask_without_backend_raises_loud(self):
         agent = DevOpsAgent()
         with self.assertRaises(ValueError) as ctx:
             agent.ask("why is it down?")
-        self.assertIn("OPENROUTER_API_KEY", str(ctx.exception))
+        self.assertIn("backend", str(ctx.exception))
 
     def test_oneshot_slash_command_works_without_key(self):
         out = io.StringIO()
@@ -313,19 +340,19 @@ class KeylessTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("(no investigation recorded)", out.getvalue())
 
-    def test_oneshot_question_without_key_exits_1(self):
+    def test_oneshot_question_without_backend_exits_1(self):
         err = io.StringIO()
         with contextlib.redirect_stdout(err), contextlib.redirect_stderr(err):
             code = main_module.run_one_shot("why is api-5d6f crash-looping?")
         self.assertEqual(code, 1)
-        self.assertIn("OPENROUTER_API_KEY", err.getvalue())
+        self.assertIn("backend", err.getvalue())
 
 
 class ModelChoiceTests(unittest.TestCase):
     """Model preference ladder + the /model command + agent/config.py.
 
     Precedence, highest first: explicit model argument > config.json >
-    OPENROUTER_MODEL env > built-in default. Tests point AGENT_CONFIG_FILE
+    MODELGO_MODEL env > built-in default. Tests point AGENT_CONFIG_FILE
     at a tmp file so the developer's real ~/.devops-ai-agent/config.json
     is never read or written.
     """
@@ -367,7 +394,7 @@ class ModelChoiceTests(unittest.TestCase):
         # 4. built-in default
         self.assertEqual(DevOpsAgent().model, DEFAULT_MODEL)
         # 3. environment
-        self._set_env("OPENROUTER_MODEL", "env/model")
+        self._set_env("MODELGO_MODEL", "env/model")
         self.assertEqual(DevOpsAgent().model, "env/model")
         # 2. config file (outranks env)
         user_config.save_user_config({"model": "config/model"})
@@ -420,7 +447,7 @@ class FlakyChat:
 def _api_status_error(status: int, headers: dict | None = None):
     """Build an openai status error offline (no HTTP round-trip)."""
     request = httpx.Request(
-        "POST", "https://openrouter.ai/api/v1/chat/completions")
+        "POST", "https://api.modelgo.com/v1/chat/completions")
     response = httpx.Response(
         status, request=request, headers=headers or {})
     return APIStatusError("boom", response=response, body=None)
@@ -428,7 +455,7 @@ def _api_status_error(status: int, headers: dict | None = None):
 
 def _api_connection_error():
     request = httpx.Request(
-        "POST", "https://openrouter.ai/api/v1/chat/completions")
+        "POST", "https://api.modelgo.com/v1/chat/completions")
     return APIConnectionError(request=request)
 
 
@@ -440,8 +467,8 @@ class RetryTests(unittest.TestCase):
     """
 
     def setUp(self):
-        self._old_key = os.environ.get("OPENROUTER_API_KEY")
-        os.environ["OPENROUTER_API_KEY"] = "test-key-for-offline-tests"
+        self._old_key = os.environ.get("MODELGO_API_KEY")
+        os.environ["MODELGO_API_KEY"] = "test-key-for-offline-tests"
         self.agent = DevOpsAgent()
         self.sleeps: list[float] = []
         agent_module._sleep = self.sleeps.append
@@ -449,9 +476,9 @@ class RetryTests(unittest.TestCase):
 
     def _restore(self):
         agent_module._sleep = time.sleep
-        os.environ.pop("OPENROUTER_API_KEY", None)
+        os.environ.pop("MODELGO_API_KEY", None)
         if self._old_key is not None:
-            os.environ["OPENROUTER_API_KEY"] = self._old_key
+            os.environ["MODELGO_API_KEY"] = self._old_key
 
     def test_connection_errors_are_retried_then_succeed(self):
         chat = FlakyChat([_api_connection_error(), _api_connection_error()])
@@ -465,14 +492,14 @@ class RetryTests(unittest.TestCase):
         self.assertLessEqual(self.sleeps[1], 5.0)
 
     def test_timeout_is_transient(self):
-        request = httpx.Request("POST", "https://openrouter.ai/api/v1")
+        request = httpx.Request("POST", "https://api.modelgo.com/v1")
         chat = FlakyChat([APITimeoutError(request)])
         self.agent.client.chat.completions = chat
         self.assertEqual(self.agent.ask("hello"), "ok")
         self.assertEqual(chat.calls, 2)
 
     def test_rate_limit_honors_retry_after_header(self):
-        request = httpx.Request("POST", "https://openrouter.ai/api/v1")
+        request = httpx.Request("POST", "https://api.modelgo.com/v1")
         response = httpx.Response(
             429, request=request, headers={"retry-after": "7"})
         chat = FlakyChat([RateLimitError("slow down", response=response,
@@ -482,7 +509,7 @@ class RetryTests(unittest.TestCase):
         self.assertEqual(self.sleeps, [7.0])
 
     def test_rate_limit_without_header_uses_backoff(self):
-        request = httpx.Request("POST", "https://openrouter.ai/api/v1")
+        request = httpx.Request("POST", "https://api.modelgo.com/v1")
         response = httpx.Response(429, request=request)
         chat = FlakyChat([RateLimitError("slow down", response=response,
                                          body=None)])
@@ -491,7 +518,7 @@ class RetryTests(unittest.TestCase):
         self.assertGreaterEqual(self.sleeps[0], 2.0)
 
     def test_auth_error_fails_immediately(self):
-        request = httpx.Request("POST", "https://openrouter.ai/api/v1")
+        request = httpx.Request("POST", "https://api.modelgo.com/v1")
         response = httpx.Response(401, request=request)
         chat = FlakyChat([AuthenticationError("bad key", response=response,
                                               body=None)])

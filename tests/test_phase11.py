@@ -298,8 +298,8 @@ class CliPhase11Tests(unittest.TestCase):
     """/conversations, /newchat, and --resume in one-shot mode."""
 
     def setUp(self):
-        self._old_key = os.environ.get("OPENROUTER_API_KEY")
-        os.environ["OPENROUTER_API_KEY"] = "test-key-for-offline-tests"
+        self._old_key = os.environ.get("MODELGO_API_KEY")
+        os.environ["MODELGO_API_KEY"] = "test-key-for-offline-tests"
         self.chat_dir = tempfile.mkdtemp(prefix="p11-cli-")
         self.inv_dir = tempfile.mkdtemp(prefix="p11-cli-inv-")
         self.addCleanup(shutil.rmtree, self.chat_dir, ignore_errors=True)

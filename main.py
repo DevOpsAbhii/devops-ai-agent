@@ -128,7 +128,7 @@ def handle_model_command(rest: str, agent: DevOpsAgent) -> str:
     path = save_user_config({"model": name})
     agent.model = name
     return (f"Model set to {name} (saved in {path}).\n"
-            "This session now uses it; the --model flag and OPENROUTER_MODEL "
+            "This session now uses it; the --model flag and MODELGO_MODEL "
             "still override it per run.")
 
 
@@ -263,20 +263,24 @@ def describe_error(exc: Exception) -> str:
     """Map common SDK/API failures to short, safe messages (never leaks keys)."""
     if isinstance(exc, AuthenticationError):
         return (
-            "The API key was rejected (HTTP 401). Check that OPENROUTER_API_KEY "
-            "in .env is correct and still valid."
+            "The API key was rejected (HTTP 401). If MODELGO_API_KEY is set, "
+            "check that it is correct and still valid; otherwise the proxy "
+            "rejected the shipped client token — its PROXY_API_TOKEN may have "
+            "been rotated."
         )
     if isinstance(exc, RateLimitError):
-        return "Rate limit hit — OpenRouter is throttling requests. Wait and retry."
+        return ("Rate limit hit — the model backend is throttling requests. "
+                "Wait and retry.")
     if isinstance(exc, APITimeoutError):
-        return "The request to OpenRouter timed out. Check your network and retry."
+        return ("The request to the model API timed out. Check your network "
+                "and retry.")
     if isinstance(exc, APIConnectionError):
         return (
-            "Could not reach the OpenRouter API. Check your internet connection "
-            "and that the base URL is correct."
+            "Could not reach the model API. Check your internet connection "
+            "and that the base URL (proxy or MODELGO_BASE_URL) is correct."
         )
     if isinstance(exc, APIStatusError):
-        return f"The OpenRouter API returned an error (HTTP {exc.status_code})."
+        return f"The model API returned an error (HTTP {exc.status_code})."
     if isinstance(exc, APIError):
         return "The API returned an unexpected error."
     return f"Unexpected error: {type(exc).__name__}"
@@ -323,11 +327,12 @@ def main() -> int:
         # commands) work, only questions to the model are unavailable.
         print(f"[setup] {agent.model_error}", file=sys.stderr)
         print("[setup] Starting without a model — slash commands still work; "
-              "questions need OPENROUTER_API_KEY.", file=sys.stderr)
+              "questions need a backend (deploy proxy/ or set MODELGO_API_KEY).",
+              file=sys.stderr)
 
     tool_names = ", ".join(sorted(tool.name for tool in agent.tools)) or "none"
 
-    print("DevOps AI Agent (Phase 9 — 58 read-only tools, persistent investigations)")
+    print("DevOps AI Agent (Phase 14 — 61 read-only tools, persistent investigations)")
     print(f"Model:   {agent.model}")
     print(f"Backend: {agent.base_url}")
     print(f"Store:   {agent.store_dir or '(persistence off)'}")

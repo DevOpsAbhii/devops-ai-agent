@@ -298,17 +298,17 @@ class CliTests(unittest.TestCase):
     """parse_args, run_one_shot flags, and the /investigations command."""
 
     def setUp(self):
-        self._old_key = os.environ.get("OPENROUTER_API_KEY")
-        os.environ["OPENROUTER_API_KEY"] = "test-key-for-offline-tests"
+        self._old_key = os.environ.get("MODELGO_API_KEY")
+        os.environ["MODELGO_API_KEY"] = "test-key-for-offline-tests"
         self.agent = DevOpsAgent()
         self.agent.client.chat.completions = StubChat("investigation complete.")
         self.addCleanup(self._restore)
         inv_tools.set_store(None)
 
     def _restore(self):
-        os.environ.pop("OPENROUTER_API_KEY", None)
+        os.environ.pop("MODELGO_API_KEY", None)
         if self._old_key is not None:
-            os.environ["OPENROUTER_API_KEY"] = self._old_key
+            os.environ["MODELGO_API_KEY"] = self._old_key
         inv_tools.finish_investigation()
         inv_tools.set_store(None)
 

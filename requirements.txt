@@ -1,5 +1,6 @@
 # Phase 1 — keep this list minimal.
-# OpenRouter exposes an OpenAI-compatible API, so the official OpenAI SDK
-# is the only client library we need.
+# ModelGo — and the bundled proxy (proxy/) in front of it — expose an
+# OpenAI-compatible API, so the official OpenAI SDK is the only client
+# library we need.
 openai>=1.40.0
 python-dotenv>=1.0.1

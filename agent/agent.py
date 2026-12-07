@@ -81,7 +81,18 @@ from tools.investigation import (
 )
 from tools.registry import execute_tool, get_tools
 
-DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+# The model backend. The bundled proxy (proxy/) holds the single real
+# ModelGo key server-side, so users of the shipped tool need no key at all.
+# Until that proxy is deployed, DEFAULT_PROXY_URL stays None and the agent
+# starts model-less with a clear setup message; after deployment, set it to
+# the proxy's public /v1 URL and every user is zero-setup from then on.
+DEFAULT_PROXY_URL: str | None = None
+# Direct ModelGo access, for power users who set MODELGO_API_KEY.
+MODELGO_API_BASE_URL = "https://api.modelgo.com/v1"
+# Capability token sent when no personal key is configured. Not a secret:
+# the proxy uses it only to identify/rate-limit/rotate the shipped client —
+# the real ModelGo key never leaves the server.
+CLIENT_TOKEN = "devopsiq"
 DEFAULT_MODEL = "z-ai/glm-5.3"
 PLACEHOLDER_KEY = "your_key_here"
 
@@ -148,36 +159,55 @@ class DevOpsAgent:
         base_url: str | None = None,
     ) -> None:
         # Configuration resolution order: explicit argument > environment > default.
-        self.api_key = api_key or os.getenv("OPENROUTER_API_KEY")
+        # A personal key is OPTIONAL: without one the agent talks to the bundled
+        # proxy, which holds the real ModelGo key server-side — zero setup.
+        self.api_key = api_key or os.getenv("MODELGO_API_KEY")
+        placeholder = (
+            self.api_key is not None
+            and self.api_key.strip().lower() == PLACEHOLDER_KEY
+        )
+        if placeholder:
+            self.api_key = None  # an unfinished .env edit means "no real key"
 
         self.model = (
             model                                   # 1. explicit --model flag
             or load_user_config().get("model")      # 2. ~/.devops-ai-agent/config.json
-            or os.getenv("OPENROUTER_MODEL")        # 3. environment / .env
+            or os.getenv("MODELGO_MODEL")           # 3. environment / .env
             or DEFAULT_MODEL                        # 4. built-in default
         )
-        self.base_url = base_url or os.getenv("OPENROUTER_BASE_URL", DEFAULT_BASE_URL)
+        # Key-holders go straight to ModelGo; everyone else goes to the bundled
+        # proxy — or to any OpenAI-compatible endpoint MODELGO_BASE_URL names
+        # (a locally-run proxy, or an offline Ollama).
+        default_url = MODELGO_API_BASE_URL if self.api_key else DEFAULT_PROXY_URL
+        self.base_url = base_url or os.getenv("MODELGO_BASE_URL", default_url)
 
-        # Model-less mode: a missing (or placeholder) key no longer blocks
-        # construction. Record operations (the slash commands) and the tool
-        # layer never call the model, so the agent builds with client=None
-        # and only the chat path (_complete) demands a working key.
+        # Model-less mode: only when no backend can be determined at all (the
+        # proxy URL is not deployed yet and no personal key is set). Record
+        # operations (the slash commands) and the tool layer never call the
+        # model, so the agent builds with client=None and only the chat path
+        # (_complete) demands a working backend.
         self.client = None
         self.model_error: str | None = None
-        if not self.api_key:
+        if placeholder:
             self.model_error = (
-                "OPENROUTER_API_KEY is not set. Copy .env.example to .env and "
-                "fill in your key, or export OPENROUTER_API_KEY in your shell."
+                "MODELGO_API_KEY still has the placeholder value. Edit .env "
+                "and replace `your_key_here` with your real key — or remove "
+                "the line to use the default proxy (no key needed)."
             )
-        elif self.api_key.strip().lower() == PLACEHOLDER_KEY:
+        elif not self.base_url:
             self.model_error = (
-                "OPENROUTER_API_KEY still has the placeholder value. Edit .env "
-                "and replace `your_key_here` with your real key."
+                "No model backend configured. Deploy the bundled proxy "
+                "(see proxy/README.md) and set its URL as DEFAULT_PROXY_URL, "
+                "or set MODELGO_API_KEY to call ModelGo directly."
             )
         else:
-            # OpenRouter exposes an OpenAI-compatible API, so the official
-            # OpenAI SDK is a drop-in client — just pointed at the base URL.
-            self.client = OpenAI(api_key=self.api_key, base_url=self.base_url)
+            # ModelGo — like OpenRouter before it — exposes an OpenAI-compatible
+            # API, so the official OpenAI SDK stays a drop-in client, just
+            # pointed at the base URL. Without a personal key the client sends
+            # CLIENT_TOKEN, which the proxy uses to identify the shipped tool.
+            self.client = OpenAI(
+                api_key=self.api_key or CLIENT_TOKEN, base_url=self.base_url
+            )
 
         # Short-term conversation history. Starts with the system prompt;
         # grows as user, model, and tool results exchange turns. Phase 11

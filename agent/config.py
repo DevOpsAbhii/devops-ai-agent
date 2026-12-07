@@ -4,7 +4,7 @@ The `devopsiq` equivalent of "my settings" — currently the preferred model,
 written by the /model command and read by the agent at startup. Precedence
 for the model, highest first:
 
-    --model flag  >  config.json  >  OPENROUTER_MODEL env  >  built-in default
+    --model flag  >  config.json  >  MODELGO_MODEL env  >  built-in default
 
 The file is tiny JSON, one flat object. Every read is tolerant: a missing
 file, an unreadable home directory, or corrupt content yields {} — a broken
