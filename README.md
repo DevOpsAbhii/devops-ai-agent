@@ -51,9 +51,10 @@ server-side, so installing and asking is zero-setup; power users can set
 Every phase still built from scratch — no LangChain, LangGraph,
 AutoGen, CrewAI, or MCP.
 
-> **New here?** The [Install & run guide (PDF)](DevOps_User_Guide.pdf) walks
-> you from zero to investigating — three install routes, credentials
-> (or none at all), model choice, and every command.
+> **New here?** Start with [GETTING_STARTED.md](GETTING_STARTED.md) —
+> from install to your first AI-run investigation in five minutes,
+> no API key needed. (Prefer PDF? The
+> [Install & run guide](DevOps_User_Guide.pdf) covers the same ground.)
 
 > **Want to use this in your own project?** See [INTEGRATION.md](INTEGRATION.md)
 > for the three integration levels: drive it as a CLI from cron/CI (exit
