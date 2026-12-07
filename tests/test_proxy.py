@@ -6,6 +6,7 @@ when it is absent the whole class skips rather than fails, because the
 devopsiq package itself does not depend on it.
 """
 
+import gzip
 import json
 import os
 import unittest
@@ -23,18 +24,23 @@ except ImportError:  # pragma: no cover — only exercised without the proxy dep
 def _fake_upstream(status: int = 200,
                    body: bytes = b'{"choices": []}',
                    content_type: str = "application/json",
+                   content_encoding: str | None = None,
                    chunks: list[bytes] | None = None):
     """A stand-in for the outbound httpx.AsyncClient.
 
     Records every request the gateway builds (so tests can assert the
     server key was injected and the body relayed verbatim) and answers
     with a fixed in-memory response — streamed in chunks when given.
+    aiter_bytes() mimics httpx semantics: the advertised content-encoding
+    is decoded transparently.
     """
 
     class FakeResponse:
         def __init__(self):
             self.status_code = status
             self.headers = {"content-type": content_type}
+            if content_encoding:
+                self.headers["content-encoding"] = content_encoding
 
         async def aiter_raw(self):
             if chunks:
@@ -42,6 +48,13 @@ def _fake_upstream(status: int = 200,
                     yield chunk
             else:
                 yield body
+
+        async def aiter_bytes(self):
+            if self.headers.get("content-encoding") == "gzip":
+                yield gzip.decompress(body)
+            else:
+                async for part in self.aiter_raw():
+                    yield part
 
         async def aclose(self):
             pass
@@ -138,6 +151,22 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(response.headers["content-type"], "text/event-stream")
         self.assertIn(b'hello', response.content)
         self.assertIn(b"[DONE]", response.content)
+
+    def test_gzip_upstream_body_is_decoded_for_clients(self):
+        payload = json.dumps({"choices": [], "note": "compressed"}).encode()
+        self.app.state.http = _fake_upstream(
+            body=gzip.compress(payload),
+            content_encoding="gzip",
+        )
+        response = self._post()
+        self.assertEqual(response.status_code, 200)
+        # The body must arrive DECODED with no content-encoding header:
+        # SDK clients (httpx) decompress only when the header is present,
+        # so advertising identity while sending gzip bytes crashes their
+        # UTF-8 decode (caught live by the 0.1.7 PyPI smoke test).
+        self.assertEqual(response.json()["note"], "compressed")
+        self.assertNotIn("content-encoding",
+                         {k.lower() for k in response.headers})
 
     def test_missing_server_key_is_a_502(self):
         os.environ.pop("MODELGO_API_KEY", None)

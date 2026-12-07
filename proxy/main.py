@@ -154,6 +154,9 @@ def create_app() -> FastAPI:
                     "content-type", "application/json"
                 ),
                 "Accept": request.headers.get("accept", "application/json"),
+                # Only offer encodings aiter_bytes() can decode — we relay
+                # DECODED bytes (see below), so anything else would lie.
+                "Accept-Encoding": "gzip, deflate",
             },
         )
         try:
@@ -168,8 +171,14 @@ def create_app() -> FastAPI:
             for name, value in upstream.headers.items()
             if name.lower() not in _DROP_RESPONSE_HEADERS
         }
+        # Relay DECODED bytes: aiter_bytes() transparently decompresses
+        # gzip/deflate, and _DROP_RESPONSE_HEADERS removes the matching
+        # content-encoding header — so clients receive plain bytes that
+        # match the advertised encoding. (aiter_raw() would forward the
+        # compressed bytes while the dropped header told clients the body
+        # was identity-encoded — a UTF-8 decode crash for SDK clients.)
         return StreamingResponse(
-            upstream.aiter_raw(),
+            upstream.aiter_bytes(),
             status_code=upstream.status_code,
             headers=relayed,
             background=BackgroundTask(upstream.aclose),
