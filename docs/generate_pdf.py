@@ -358,7 +358,7 @@ agent/agent.py (DevOpsAgent) .... system prompt + conversation history
    v
 model gateway (proxy/) — holds the ModelGo key server-side
    v
-ModelGo (https://api.modelgo.com/v1)
+ModelGo (https://api.modelgo.ai/v1)
    v
 GLM 5.3 (z-ai/glm-5.3)
 """, cap="The full request flow, from the terminal to the model and back."),
@@ -461,7 +461,7 @@ self.client = OpenAI(
 
 # defaults (agent/agent.py)
 DEFAULT_PROXY_URL = None                    # set to the deployed gateway /v1 URL
-MODELGO_API_BASE_URL = "https://api.modelgo.com/v1"
+MODELGO_API_BASE_URL = "https://api.modelgo.ai/v1"
 DEFAULT_MODEL = "z-ai/glm-5.3"
 """, cap="The two config lines that make the openai SDK speak to the gateway."),
     P("Swapping to another ModelGo catalog model later is a one-line change "

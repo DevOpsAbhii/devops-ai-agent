@@ -124,7 +124,7 @@ agent/agent.py (DevOpsAgent) .... system prompt + conversation history
 model gateway (proxy/) .......... OpenAI-compatible proxy, holds the
    │                             ModelGo key server-side (zero setup)
    ▼
-ModelGo (https://api.modelgo.com/v1)
+ModelGo (https://api.modelgo.ai/v1)
    ▼
 GLM 5.3 (z-ai/glm-5.3)
 ```
@@ -424,7 +424,7 @@ never leaves the gateway host. **End users install `devopsiq` and ask —
 there is no key, no `.env`, no account.**
 
 **Power users:** set `MODELGO_API_KEY` and the agent calls ModelGo directly
-(`https://api.modelgo.com/v1`), bypassing the gateway with your own billing.
+(`https://api.modelgo.ai/v1`), bypassing the gateway with your own billing.
 
 **Your model, your choice.** The default is baked in as a fallback, never a
 restriction. Four ways to set the model — the first one set wins:

@@ -83,12 +83,12 @@ from tools.registry import execute_tool, get_tools
 
 # The model backend. The bundled proxy (proxy/) holds the single real
 # ModelGo key server-side, so users of the shipped tool need no key at all.
-# Until that proxy is deployed, DEFAULT_PROXY_URL stays None and the agent
-# starts model-less with a clear setup message; after deployment, set it to
-# the proxy's public /v1 URL and every user is zero-setup from then on.
-DEFAULT_PROXY_URL: str | None = None
+# This is the deployed gateway's public /v1 URL (app config in
+# proxy/fly.toml); set it back to None and the agent degrades to model-less
+# mode with a clear setup message.
+DEFAULT_PROXY_URL: str | None = "https://devopsiq-gateway-abhi.fly.dev/v1"
 # Direct ModelGo access, for power users who set MODELGO_API_KEY.
-MODELGO_API_BASE_URL = "https://api.modelgo.com/v1"
+MODELGO_API_BASE_URL = "https://api.modelgo.ai/v1"
 # Capability token sent when no personal key is configured. Not a secret:
 # the proxy uses it only to identify/rate-limit/rotate the shipped client —
 # the real ModelGo key never leaves the server.

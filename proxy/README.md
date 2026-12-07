@@ -2,11 +2,11 @@
 
 The zero-setup backend for the devopsiq agent. It is a small OpenAI-compatible
 proxy that holds the **single real ModelGo key** server-side and forwards the
-agent's chat requests to `api.modelgo.com` — so people who install `devopsiq`
+agent's chat requests to `api.modelgo.ai` — so people who install `devopsiq`
 never configure an API key at all.
 
 ```
-devopsiq (user machine, no key)  ──►  this gateway  ──►  api.modelgo.com/v1
+devopsiq (user machine, no key)  ──►  this gateway  ──►  api.modelgo.ai/v1
      ships pointed at the               holds MODELGO_API_KEY,
      gateway's /v1 URL                  rate-limits, streams replies back
 ```
@@ -19,7 +19,7 @@ It only relays `/v1/chat/completions` (the one call the agent makes) plus a
 | Env var              | Default                    | Meaning                                             |
 | -------------------- | -------------------------- | --------------------------------------------------- |
 | `MODELGO_API_KEY`    | *(required)*               | The real ModelGo key. Never shipped, never logged.  |
-| `MODELGO_UPSTREAM_URL` | `https://api.modelgo.com/v1` | Where chat requests are forwarded.             |
+| `MODELGO_UPSTREAM_URL` | `https://api.modelgo.ai/v1` | Where chat requests are forwarded.             |
 | `PROXY_API_TOKEN`    | *(unset = auth off)*       | When set, every request must carry `Authorization: Bearer <token>`. Set it to the `CLIENT_TOKEN` constant in `agent/agent.py` (default `devopsiq`) — or rotate both to lock out abusive copies. |
 | `RATE_LIMIT_PER_MIN` | `30`                       | Max requests per client per minute; over-limit requests get `429` + `Retry-After`. |
 | `UPSTREAM_TIMEOUT`   | `300`                      | Seconds the gateway waits on ModelGo (investigations run long tool loops). |
@@ -74,7 +74,7 @@ ModelGo **directly** first — this isolates provider compatibility from
 gateway behavior (use a catalog model name from the ModelGo console):
 
 ```bash
-curl -s https://api.modelgo.com/v1/chat/completions \
+curl -s https://api.modelgo.ai/v1/chat/completions \
   -H "Authorization: Bearer sk-YOUR-REAL-KEY" \
   -H "Content-Type: application/json" \
   -d '{"model":"<catalog-model-name>","messages":[{"role":"user","content":"ping"}]}'

@@ -318,7 +318,7 @@ environment config only, pinned curl argv, percent-encoded queries.
 | Variable | Enables | Notes |
 | --- | --- | --- |
 | `MODELGO_API_KEY` | direct ModelGo access | **optional**; set it to bypass the gateway and use your own ModelGo billing (`.env` or shell, shell wins) |
-| `MODELGO_BASE_URL` | endpoint override | default: the bundled gateway (`DEFAULT_PROXY_URL`); with a personal key, default `https://api.modelgo.com/v1`; any OpenAI-compatible `/v1` URL works (e.g. local Ollama) |
+| `MODELGO_BASE_URL` | endpoint override | default: the bundled gateway (`DEFAULT_PROXY_URL`); with a personal key, default `https://api.modelgo.ai/v1`; any OpenAI-compatible `/v1` URL works (e.g. local Ollama) |
 | `MODELGO_MODEL` | model choice | default `z-ai/glm-5.3`; any ModelGo catalog model, one line |
 | `AGENT_CONFIG_FILE` | model-preference file | override for `~/.devops-ai-agent/config.json` (the `/model` command's save target); tests use tmp paths |
 | `AGENT_STORE_DIR` | record persistence | default `~/.devops-ai-agent/investigations/` |

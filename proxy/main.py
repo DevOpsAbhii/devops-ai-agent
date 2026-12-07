@@ -3,7 +3,7 @@
 Why this exists: devopsiq ships to users with ZERO setup — no API key on
 their machine. This service holds the single real MODELGO_API_KEY (server
 side only) and forwards the agent's OpenAI-format chat requests to
-api.modelgo.com, streaming the answer straight back. Users point the agent
+api.modelgo.ai, streaming the answer straight back. Users point the agent
 at this gateway; power users who prefer their own key skip it entirely.
 
 What it adds on top of a raw passthrough:
@@ -99,7 +99,7 @@ def create_app() -> FastAPI:
     instances with their own settings)."""
 
     upstream_base = os.getenv(
-        "MODELGO_UPSTREAM_URL", "https://api.modelgo.com/v1"
+        "MODELGO_UPSTREAM_URL", "https://api.modelgo.ai/v1"
     ).rstrip("/")
     server_key = os.getenv("MODELGO_API_KEY", "")
     client_token = os.getenv("PROXY_API_TOKEN", "")

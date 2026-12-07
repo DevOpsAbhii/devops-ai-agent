@@ -447,7 +447,7 @@ class FlakyChat:
 def _api_status_error(status: int, headers: dict | None = None):
     """Build an openai status error offline (no HTTP round-trip)."""
     request = httpx.Request(
-        "POST", "https://api.modelgo.com/v1/chat/completions")
+        "POST", "https://api.modelgo.ai/v1/chat/completions")
     response = httpx.Response(
         status, request=request, headers=headers or {})
     return APIStatusError("boom", response=response, body=None)
@@ -455,7 +455,7 @@ def _api_status_error(status: int, headers: dict | None = None):
 
 def _api_connection_error():
     request = httpx.Request(
-        "POST", "https://api.modelgo.com/v1/chat/completions")
+        "POST", "https://api.modelgo.ai/v1/chat/completions")
     return APIConnectionError(request=request)
 
 
@@ -492,14 +492,14 @@ class RetryTests(unittest.TestCase):
         self.assertLessEqual(self.sleeps[1], 5.0)
 
     def test_timeout_is_transient(self):
-        request = httpx.Request("POST", "https://api.modelgo.com/v1")
+        request = httpx.Request("POST", "https://api.modelgo.ai/v1")
         chat = FlakyChat([APITimeoutError(request)])
         self.agent.client.chat.completions = chat
         self.assertEqual(self.agent.ask("hello"), "ok")
         self.assertEqual(chat.calls, 2)
 
     def test_rate_limit_honors_retry_after_header(self):
-        request = httpx.Request("POST", "https://api.modelgo.com/v1")
+        request = httpx.Request("POST", "https://api.modelgo.ai/v1")
         response = httpx.Response(
             429, request=request, headers={"retry-after": "7"})
         chat = FlakyChat([RateLimitError("slow down", response=response,
@@ -509,7 +509,7 @@ class RetryTests(unittest.TestCase):
         self.assertEqual(self.sleeps, [7.0])
 
     def test_rate_limit_without_header_uses_backoff(self):
-        request = httpx.Request("POST", "https://api.modelgo.com/v1")
+        request = httpx.Request("POST", "https://api.modelgo.ai/v1")
         response = httpx.Response(429, request=request)
         chat = FlakyChat([RateLimitError("slow down", response=response,
                                          body=None)])
@@ -518,7 +518,7 @@ class RetryTests(unittest.TestCase):
         self.assertGreaterEqual(self.sleeps[0], 2.0)
 
     def test_auth_error_fails_immediately(self):
-        request = httpx.Request("POST", "https://api.modelgo.com/v1")
+        request = httpx.Request("POST", "https://api.modelgo.ai/v1")
         response = httpx.Response(401, request=request)
         chat = FlakyChat([AuthenticationError("bad key", response=response,
                                               body=None)])

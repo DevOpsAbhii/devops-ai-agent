@@ -12,7 +12,7 @@ automatically when its `vX.Y.Z` tag is pushed (see
 - **Zero-setup model gateway (Phase 15)**: users no longer configure any
   API key. A new `proxy/` service — a small OpenAI-compatible FastAPI
   gateway — holds the single real ModelGo key server-side, injects it
-  upstream (`api.modelgo.com/v1`), rate-limits per client (429 + a
+  upstream (`api.modelgo.ai/v1`), rate-limits per client (429 + a
   Retry-After header, which the agent's retry logic already honors), and
   streams SSE answers straight back. The shipped agent sends a
   non-secret capability token (`CLIENT_TOKEN`) that the gateway can
