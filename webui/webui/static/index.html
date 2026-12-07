@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>devopsiq — DevOps AI Agent</title>
+<style>
+  :root {
+    --bg: #0f172a; --panel: #1e293b; --panel2: #273449; --line: #334155;
+    --text: #e2e8f0; --dim: #94a3b8; --accent: #2dd4bf; --danger: #f87171;
+    --ok: #4ade80; --warn: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100vh; display: flex; flex-direction: column;
+    background: var(--bg); color: var(--text);
+    font: 15px/1.55 -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+    background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  header h1 { font-size: 16px; margin: 0; }
+  .badge {
+    font-size: 12px; padding: 2px 10px; border-radius: 999px;
+    background: var(--panel2); color: var(--dim); border: 1px solid var(--line);
+  }
+  .badge.ro { color: var(--ok); }
+  #newchat {
+    margin-left: auto; background: none; color: var(--dim); cursor: pointer;
+    border: 1px solid var(--line); border-radius: 8px; padding: 5px 12px;
+  }
+  #newchat:hover { color: var(--text); }
+  main { flex: 1; display: flex; min-height: 0; }
+  #chatcol { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #log { flex: 1; overflow-y: auto; padding: 18px 22px; }
+  .msg { margin-bottom: 14px; max-width: 860px; }
+  .msg .who { font-size: 12px; color: var(--dim); margin-bottom: 3px; }
+  .msg.user .bubble {
+    background: var(--panel2); border-radius: 10px; padding: 9px 14px;
+    display: inline-block; white-space: pre-wrap;
+  }
+  .bubble {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 14px; overflow-wrap: break-word;
+  }
+  .bubble pre { white-space: pre-wrap; margin: 0; font: inherit; }
+  .bubble h3 { margin: 10px 0 4px; font-size: 15px; color: var(--accent); }
+  .bubble code {
+    background: var(--panel2); padding: 1px 6px; border-radius: 5px;
+    font-family: ui-monospace, Menlo, monospace; font-size: 13px;
+  }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+    background: var(--panel2); border: 1px solid var(--line);
+    color: var(--dim); border-radius: 999px; padding: 3px 10px; margin: 2px 6px 2px 0;
+  }
+  .pill.done { color: var(--ok); }
+  .approval {
+    margin-top: 8px; padding: 10px 12px; border: 1px solid var(--warn);
+    border-radius: 8px; background: rgba(251, 191, 36, .08); font-size: 14px;
+  }
+  .approval button { margin-right: 8px; }
+  button.act {
+    background: var(--panel2); color: var(--text); cursor: pointer;
+    border: 1px solid var(--line); border-radius: 8px; padding: 5px 14px;
+  }
+  button.act.ok:hover { border-color: var(--ok); color: var(--ok); }
+  button.act.no:hover { border-color: var(--danger); color: var(--danger); }
+  .err { color: var(--danger); }
+  #inputrow {
+    display: flex; gap: 10px; padding: 12px 22px 16px;
+    border-top: 1px solid var(--line); background: var(--panel);
+  }
+  #input {
+    flex: 1; background: var(--panel2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px; padding: 11px 14px;
+    font: inherit; outline: none;
+  }
+  #input:focus { border-color: var(--accent); }
+  #send {
+    background: var(--accent); color: #06281f; font-weight: 600;
+    border: none; border-radius: 10px; padding: 0 22px; cursor: pointer;
+  }
+  #send:disabled { opacity: .5; cursor: default; }
+  #panel {
+    width: 330px; border-left: 1px solid var(--line); background: var(--panel);
+    overflow-y: auto; padding: 14px; font-size: 13.5px; display: none;
+  }
+  #panel h2 { font-size: 13px; color: var(--dim); margin: 0 0 10px; text-transform: uppercase; letter-spacing: .06em; }
+  .chip {
+    display: inline-block; font-size: 11px; padding: 1px 8px;
+    border-radius: 999px; border: 1px solid var(--line); color: var(--dim);
+  }
+  .chip.confirmed { color: var(--ok); border-color: var(--ok); }
+  .chip.supported { color: var(--warn); border-color: var(--warn); }
+  .chip.refuted { color: var(--danger); border-color: var(--danger); }
+  .hyp { margin-bottom: 10px; }
+  .ev { color: var(--dim); border-left: 2px solid var(--line); padding: 2px 0 2px 10px; margin: 6px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>devopsiq</h1>
+  <span class="badge" id="model">…</span>
+  <span class="badge ro" id="ro">read-only · tools run on this machine</span>
+  <button id="newchat">New chat</button>
+</header>
+<main>
+  <div id="chatcol">
+    <div id="log"></div>
+    <div id="inputrow">
+      <input id="input" placeholder="Describe a problem, or try /investigate, /report, /model …"
+             autocomplete="off" autofocus>
+      <button id="send">Send</button>
+    </div>
+  </div>
+  <div id="panel"><h2>Investigation</h2><div id="panelbody"></div></div>
+</main>
+<script>
+const log = document.getElementById("log"), input = document.getElementById("input"),
+      send = document.getElementById("send"), panel = document.getElementById("panel");
+let awaiting = false, bubbleEl = null, toolsEl = null;
+
+function esc(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function md(text) {  // small, safe: escape first, then a few inline transforms
+  const lines = esc(text).split("\n");
+  let html = "", inList = false;
+  for (const line of lines) {
+    let l = line
+      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+      .replace(/`([^`]+)`/g, "<code>$1</code>");
+    const h = l.match(/^(#{1,3})\s+(.*)/);
+    if (h) { if (inList) { html += "</ul>"; inList = false; }
+             html += `<h3>${h[2]}</h3>`; continue; }
+    const li = l.match(/^\s*[-*]\s+(.*)/);
+    if (li) { if (!inList) { html += "<ul>"; inList = true; }
+              html += `<li>${li[1]}</li>`; continue; }
+    if (inList) { html += "</ul>"; inList = false; }
+    html += (l.trim() === "" ? "<br>" : `<pre>${l}</pre>`);
+  }
+  if (inList) html += "</ul>";
+  return html;
+}
+function addMsg(who, cls) {
+  const m = document.createElement("div");
+  m.className = "msg " + cls;
+  m.innerHTML = `<div class="who">${esc(who)}</div>`;
+  log.appendChild(m); log.scrollTop = log.scrollHeight;
+  return m;
+}
+function newText() {
+  const m = addMsg("Agent", "assistant");
+  bubbleEl = document.createElement("div");
+  bubbleEl.className = "bubble";
+  const pre = document.createElement("pre");
+  bubbleEl.appendChild(pre); toolsEl = null;
+  m.appendChild(bubbleEl);
+  return pre;
+}
+function pill(name, done) {
+  if (!toolsEl) {
+    toolsEl = document.createElement("div");
+    bubbleEl.insertBefore(toolsEl, bubbleEl.firstChild);
+  }
+  const p = document.createElement("span");
+  p.className = "pill" + (done ? " done" : "");
+  p.textContent = (done ? "✓ " : "⚙ ") + name;
+  p.dataset.name = name;
+  toolsEl.appendChild(p);
+  log.scrollTop = log.scrollHeight;
+}
+function verdictChip(v) {
+  const cls = { confirmed: "confirmed", supported: "supported",
+                refuted: "refuted" }[v] || "";
+  return `<span class="chip ${cls}">${esc(v || "unevaluated")}</span>`;
+}
+async function refreshPanel() {
+  const r = await fetch("/api/investigation"); const inv = await r.json();
+  panel.style.display = inv.problem ? "block" : "none";
+  if (!inv.problem) return;
+  let h = `<b>${esc(inv.problem)}</b><br><span class="chip">${esc(inv.status || "")}</span><br><br>`;
+  for (const hyp of inv.hypotheses || []) {
+    h += `<div class="hyp"><b>${esc(hyp.id || "")}</b> ${esc(hyp.statement || "")} ${verdictChip(hyp.verdict)}</div>`;
+  }
+  const evs = inv.evidence || [];
+  h += `<b>Evidence</b> (${evs.length})`;
+  for (const e of evs.slice(-8)) h += `<div class="ev">${esc(String(e.note || e.summary || ""))}</div>`;
+  const c = inv.conclusion;
+  if (c) {
+    h += `<br><b>Root cause</b><div class="ev">${esc(c.root_cause || "")}</div>`;
+    h += `<b>Confidence</b> ${verdictChip(c.confidence)}`;
+  }
+  document.getElementById("panelbody").innerHTML = h;
+}
+async function sendMsg() {
+  const text = input.value.trim();
+  if (!text || awaiting) return;
+  awaiting = true; send.disabled = true;
+  addMsg("You", "user").innerHTML += `<div class="bubble">${esc(text)}</div>`;
+  input.value = "";
+  let first = true;
+  try {
+    const res = await fetch("/api/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text }),
+    });
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split("\n"); buf = lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        let ev; try { ev = JSON.parse(line); } catch { continue; }
+        if (ev.type === "delta") {
+          if (first) { newText(); first = false; }
+          bubbleEl.firstChild.textContent += ev.text;
+          log.scrollTop = log.scrollHeight;
+        } else if (ev.type === "tool_start") {
+          if (first) { newText(); first = false; }
+          pill(ev.name, false);
+        } else if (ev.type === "tool_end") {
+          const p = toolsEl && [...toolsEl.children].reverse()
+            .find(x => x.dataset.name === ev.name && !x.classList.contains("done"));
+          if (p) { p.classList.add("done"); p.textContent = "✓ " + ev.name; }
+        } else if (ev.type === "approval") {
+          if (first) { newText(); first = false; }
+          const card = document.createElement("div");
+          card.className = "approval";
+          card.innerHTML = `<b>Approval needed</b> — ${esc(ev.prompt)}<br><br>`;
+          const yes = document.createElement("button");
+          yes.className = "act ok"; yes.textContent = "Approve";
+          const no = document.createElement("button");
+          no.className = "act no"; no.textContent = "Deny";
+          card.appendChild(yes); card.appendChild(no);
+          bubbleEl.appendChild(card); log.scrollTop = log.scrollHeight;
+          const decide = async ok => {
+            await fetch("/api/approve", { method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ id: ev.id, ok }) });
+            card.innerHTML = ok ? "<b>Approved.</b>" : "<b>Denied (tool refused).</b>";
+          };
+          yes.onclick = () => decide(true);
+          no.onclick = () => decide(false);
+        } else if (ev.type === "error") {
+          const m = addMsg("Error", "assistant");
+          m.innerHTML += `<div class="bubble err">${esc(ev.message)}</div>`;
+        } else if (ev.type === "answer") {
+          refreshPanel();
+        } else if (ev.type === "done") {
+          refreshPanel();
+        }
+      }
+    }
+  } catch (e) {
+    const m = addMsg("Error", "assistant");
+    m.innerHTML += `<div class="bubble err">${esc(String(e))}</div>`;
+  }
+  awaiting = false; send.disabled = false; input.focus();
+}
+send.onclick = sendMsg;
+input.addEventListener("keydown", e => { if (e.key === "Enter") sendMsg(); });
+document.getElementById("newchat").onclick = async () => {
+  await fetch("/api/command", { method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cmd: "/newchat" }) });
+  log.innerHTML = "";
+  addMsg("System", "assistant").innerHTML +=
+    `<div class="bubble">New conversation — history cleared.</div>`;
+  refreshPanel();
+};
+fetch("/api/state").then(r => r.json()).then(s => {
+  document.getElementById("model").textContent = "model: " + s.model +
+    " · " + s.tools + " tools";
+});
+refreshPanel();
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "devopsiq-web"
+version = "0.1.0"
+description = "A browser UI for the devopsiq DevOps AI agent — same read-only agent, chat instead of a terminal."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "DevOpsAbhii" }]
+requires-python = ">=3.10"
+dependencies = [
+    "devopsiq>=0.1.7",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+]
+
+[project.urls]
+Homepage = "https://github.com/DevOpsAbhii/devops-ai-agent"
+
+[project.scripts]
+devopsiq-web = "webui.server:main"
+
+[tool.setuptools]
+packages = ["webui"]
+
+[tool.setuptools.package-data]
+webui = ["static/*"]
