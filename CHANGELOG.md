@@ -6,6 +6,19 @@ versions follow [SemVer](https://semver.org/). Each version is published
 automatically when its `vX.Y.Z` tag is pushed (see
 `.github/workflows/release.yml`): PyPI + a multi-arch Docker image.
 
+## [Unreleased]
+
+### Fixed
+- **Gateway: relay decoded response bytes.** When ModelGo answered
+  gzip-compressed (SDK clients offer gzip; curl does not), the gateway
+  forwarded the compressed bytes while stripping the `content-encoding`
+  header — the client's httpx then failed its UTF-8 decode (`0x8b` at
+  byte 1). Caught by the post-release PyPI smoke test with a real
+  question; the published package itself was never affected (server-side
+  only). The gateway now streams `aiter_bytes()` and pins the upstream
+  `Accept-Encoding` to encodings it can decode; a new offline test proves
+  a gzip upstream body arrives decoded with no content-encoding header.
+
 ## [0.1.7] — 2026-12-07
 
 ### Added
