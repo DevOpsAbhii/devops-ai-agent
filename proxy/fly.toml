@@ -1,0 +1,19 @@
+# Fly.io configuration for the devopsiq model gateway (see proxy/README.md).
+# Secrets are NOT here — set them with `fly secrets set`; this file holds
+# only non-sensitive deployment config.
+app = "devopsiq-gateway-abhi"
+primary_region = "sin"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = true
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/health"

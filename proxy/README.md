@@ -44,13 +44,13 @@ python main.py "why is my pod crash-looping?"
 
 Any host that can run the Docker image works. Two common routes:
 
-**Fly.io**
+**Fly.io** (app config is committed as `fly.toml` — no interactive prompts)
 
 ```bash
 cd proxy
-fly launch --no-deploy          # pick a name/region; internal port 8000
+fly apps create <your-app-name>   # once; then set the name in fly.toml
 fly secrets set MODELGO_API_KEY=sk-... PROXY_API_TOKEN=devopsiq
-fly deploy
+fly deploy                        # remote build, TLS on https://<app-name>.fly.dev
 ```
 
 **Plain VPS (systemd)**
