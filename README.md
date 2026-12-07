@@ -173,6 +173,7 @@ Module map:
 | `Dockerfile`                | Prebuilt image: slim base + kubectl/helm/trivy/gh + app, non-root, `/data` record store (Phase 10) |
 | `.github/workflows/release.yml` | Tag-driven release: test gate → PyPI (Trusted Publishing) + GHCR multi-arch (Phase 10) |
 | `proxy/`                   | The model gateway: OpenAI-compatible proxy holding the ModelGo key server-side — the reason users need no key (Phase 15) |
+| `webui/`                   | Browser UI as a separate build: chat, tool pills, investigation panel — drives the untouched agent (Phase 16) |
 | `docs/generate_pdf.py`      | Builds the project documentation PDF from live source |
 | `docs/generate_release_guide.py` | Builds the release & update playbook PDF |
 

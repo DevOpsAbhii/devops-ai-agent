@@ -107,6 +107,25 @@ The agent will call real tools (you'll see the evidence it gathered),
 reason about it, and end with facts → root cause → recommended fixes →
 verification steps. Type `exit` to leave.
 
+### 4.1 Prefer a browser? Run the web UI
+
+The same agent also runs as a local web app — streaming chat, live
+tool-activity pills, an investigation panel (hypotheses/verdicts/root
+cause), and Approve/Deny buttons for the (future) approval gate:
+
+```bash
+git clone https://github.com/DevOpsAbhii/devops-ai-agent.git
+cd devops-ai-agent
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt fastapi uvicorn
+.venv/bin/python webui/run.py
+```
+
+Then open **http://127.0.0.1:8642**. It binds to your machine only, on
+purpose — it runs the agent's read-only tools locally (see
+`webui/README.md`). The `pipx`/Docker CLI routes above work unchanged;
+both share the same saved conversations and records.
+
 ---
 
 ## 5. One-shot mode (for scripts, cron, CI)
