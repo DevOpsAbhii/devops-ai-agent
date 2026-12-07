@@ -66,6 +66,36 @@ Behind a reverse proxy, pass `X-Forwarded-For` through so per-client rate
 limiting sees real client IPs (otherwise everyone shares the proxy's IP
 budget). TLS terminates at the proxy.
 
+## Go-live verification (two curls, once)
+
+**1. Does ModelGo itself speak `/chat/completions`?** Their docs sample the
+`/v1/responses` flavor; the agent uses the chat-completions flavor. Test
+ModelGo **directly** first — this isolates provider compatibility from
+gateway behavior (use a catalog model name from the ModelGo console):
+
+```bash
+curl -s https://api.modelgo.com/v1/chat/completions \
+  -H "Authorization: Bearer sk-YOUR-REAL-KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"<catalog-model-name>","messages":[{"role":"user","content":"ping"}]}'
+```
+
+A JSON completion back means compatibility confirmed. A 404/422 here means
+the agent needs a Responses-API adapter — capture the exact response body
+before changing anything.
+
+**2. Does the deployed gateway relay it?** Same payload through your
+gateway (the shipped agent's token authenticates it):
+
+```bash
+curl -s https://your-gateway.example.com/v1/chat/completions \
+  -H "Authorization: Bearer devopsiq" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"<catalog-model-name>","messages":[{"role":"user","content":"ping"}]}'
+```
+
+Both green → set `DEFAULT_PROXY_URL` and ship the release.
+
 ## Wire the agent to it (one line, once)
 
 After deploying, set the gateway's public URL in `agent/agent.py`:
