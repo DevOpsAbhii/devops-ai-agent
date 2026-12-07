@@ -24,9 +24,14 @@ evidence, root cause — while the agent works.
 
 ```bash
 cd ~/devops-ai-agent
-.venv/bin/python -m uvicorn webui.server:app --port 8642
+.venv/bin/python webui/run.py
 # open http://127.0.0.1:8642
 ```
+
+(Or, equivalently:
+`.venv/bin/python -m uvicorn webui.server:app --app-dir webui --port 8642`
+— the `--app-dir webui` is required from the repo root, because the
+project directory and the import package share the name `webui`.)
 
 **As an installed app** (for users of the published package):
 
