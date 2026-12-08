@@ -1,15 +1,18 @@
 """Read-only Windows system tools.
 
-Seven tools for Windows host administration, following the same contract
+Ten tools for Windows host administration, following the same contract
 and safety model as every other module. They are PowerShell one-liners:
 
-    win_services     Get-Service            (all services, or one in detail)
-    win_processes    Get-Process            (top CPU consumers)
-    win_disks        Get-Volume             (volumes, size + free space)
-    win_events       Get-WinEvent           (tail of System/Application/Security)
-    win_network      Get-NetTCPConnection   (listening TCP sockets)
-    win_os_info      Get-CimInstance        (OS caption/version/build/boot)
-    win_updates      Get-HotFix             (installed hotfixes, newest first)
+    win_services        Get-Service            (all services, or one in detail)
+    win_processes       Get-Process            (top CPU consumers)
+    win_disks           Get-Volume             (volumes, size + free space)
+    win_events          Get-WinEvent           (tail of System/Application/Security)
+    win_network         Get-NetTCPConnection   (listening TCP sockets)
+    win_os_info         Get-CimInstance        (OS caption/version/build/boot)
+    win_updates         Get-HotFix             (installed hotfixes, newest first)
+    win_drivers         Win32_PnPSignedDriver  (installed drivers, oldest first)
+    win_driver_status   Win32_PnPEntity        (devices in an error state)
+    win_driver_updates  Windows Update COM     (pending DRIVER updates — search only)
 
 Safety model:
 - Only fixed PowerShell scripts are ever built. The ONLY interpolations are
@@ -81,10 +84,10 @@ def _check_count(value, default: int, ceiling: int) -> int:
     return count
 
 
-def _run(script: str) -> str:
+def _run(script: str, timeout: int = _TIMEOUT_S) -> str:
     return read_command_output(
         (_powershell(), "-NoProfile", "-NonInteractive", "-Command", script),
-        timeout=_TIMEOUT_S,
+        timeout=timeout,
     )
 
 
@@ -157,6 +160,43 @@ def _win_updates(args: dict) -> str:
         f"Get-HotFix | Sort-Object InstalledOn -Descending | "
         f"Select-Object -First {count} HotFixID, Description, InstalledOn | "
         "Format-Table -AutoSize"
+    )
+
+
+def _win_drivers(args: dict) -> str:
+    count = _check_count(args.get("count"), default=50, ceiling=500)
+    return _run(
+        "Get-CimInstance Win32_PnPSignedDriver | "
+        "Sort-Object DriverDate | "
+        f"Select-Object -First {count} DeviceName, Manufacturer, "
+        "DriverVersion, DriverDate, IsSigned | "
+        "Format-Table -AutoSize"
+    )
+
+
+def _win_driver_status(args: dict) -> str:
+    return _run(
+        "$r = Get-CimInstance Win32_PnPEntity | "
+        "Where-Object { $_.ConfigManagerErrorCode -ne 0 }; "
+        "if ($r) { $r | Select-Object Name, DeviceID, "
+        "ConfigManagerErrorCode | Format-Table -AutoSize } "
+        "else { 'No devices with driver errors — all PnP devices healthy' }"
+    )
+
+
+def _win_driver_updates(args: dict) -> str:
+    # Windows Update COM search: driver-type updates that are NOT installed
+    # yet. A search, never a download or install — read-only. The search
+    # talks to the network and can be slow; bound it generously.
+    return _run(
+        "$s = New-Object -ComObject Microsoft.Update.Session; "
+        "$sr = $s.CreateUpdateSearcher(); "
+        "$r = $sr.Search(\"IsInstalled=0 and Type='Driver'\"); "
+        "if ($r.Updates.Count -eq 0) { 'No driver updates available — all "
+        "drivers are up to date per Windows Update' } else { $r.Updates | "
+        "Select-Object Title, DriverVerDate, DriverProvider, DriverModel | "
+        "Format-List }",
+        timeout=180,
     )
 
 
@@ -302,6 +342,62 @@ WIN_UPDATES = Tool(
     executor=_win_updates,
 )
 
+WIN_DRIVERS = Tool(
+    name="win_drivers",
+    description=(
+        "Installed PnP device drivers via Win32_PnPSignedDriver: device, "
+        "manufacturer, driver version and date, sorted OLDEST first so "
+        "stale drivers surface at the top. Use for 'driver status', "
+        "'which drivers are outdated'. Read-only."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "default": 50,
+                "description": "How many drivers to list (1-500).",
+            }
+        },
+        "additionalProperties": False,
+    },
+    executor=_win_drivers,
+)
+
+WIN_DRIVER_STATUS = Tool(
+    name="win_driver_status",
+    description=(
+        "Devices in an ERROR state via Win32_PnPEntity "
+        "(ConfigManagerErrorCode != 0): missing/broken drivers, disabled "
+        "or failed devices. An explicit 'all healthy' line when nothing "
+        "is in error. Use for 'is anything failing driver-wise'. Read-only."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {},
+        "additionalProperties": False,
+    },
+    executor=_win_driver_status,
+)
+
+WIN_DRIVER_UPDATES = Tool(
+    name="win_driver_updates",
+    description=(
+        "Searches Windows Update (COM API) for DRIVER updates that are "
+        "not yet installed. A search only — never downloads or installs "
+        "anything. May take up to a minute (network). Use for 'are there "
+        "driver updates available'. Read-only."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {},
+        "additionalProperties": False,
+    },
+    executor=_win_driver_updates,
+)
+
 register(WIN_SERVICES)
 register(WIN_PROCESSES)
 register(WIN_DISKS)
@@ -309,3 +405,6 @@ register(WIN_EVENTS)
 register(WIN_NETWORK)
 register(WIN_OS_INFO)
 register(WIN_UPDATES)
+register(WIN_DRIVERS)
+register(WIN_DRIVER_STATUS)
+register(WIN_DRIVER_UPDATES)

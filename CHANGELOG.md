@@ -10,6 +10,26 @@ automatically when its `vX.Y.Z` tag is pushed (see
 
 (none)
 
+## [0.3.0] — 2026-12-08
+
+### Added
+- **System mode: logs and drivers, end to end.** The `/system` gate now
+  answers "check all the system logs", "driver status", and "are any
+  drivers outdated / updates available" on BOTH operating systems. Linux:
+  `sys_logs` (whole-system journalctl tail with an allowlisted priority
+  filter — emerg..debug), `sys_dmesg` (kernel ring buffer — where drivers
+  and hardware report), `sys_updates` (pending package updates via
+  apt/dnf/yum/zypper/pacman, probed in that order, listing only —
+  kernel/firmware/microcode entries are the Linux driver-update story;
+  dnf's exit-code-100 quirk is documented in the tool description).
+  Windows: `win_drivers` (Win32_PnPSignedDriver, oldest DriverDate first
+  so stale drivers surface), `win_driver_status` (Win32_PnPEntity devices
+  in error, explicit all-healthy line), `win_driver_updates` (Windows
+  Update COM search for pending DRIVER updates — a search, never an
+  install; 180s bound). The system-mode prompt gains a LOGS AND DRIVERS
+  section pinning the exact workflow per question. Registry 70 → 76
+  tools (20 active in system mode).
+
 ## [0.2.0] — 2026-12-08
 
 ### Added

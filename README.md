@@ -73,8 +73,8 @@ for it.
 Today the agent:
 - holds a conversation with **GLM 5.3** through the **bundled model gateway**
   (`proxy/`) to **ModelGo** — with no key configured on the user's machine;
-- has **70 real, read-only tools** across seventeen domains: host facts,
-  Kubernetes (12 tools), Linux system (6), Windows host (7),
+- has **76 real, read-only tools** across seventeen domains: host facts,
+  Kubernetes (12 tools), Linux system (9), Windows host (10),
   Docker + Compose (10), Terraform (3), Helm (3), Argo CD (2), Istio (1),
   security/Trivy (1), git/GitHub + Actions (7), cloud identity (4),
   cloud resources (3), monitoring/logging (3), New Relic (2), Ansible (2),
@@ -153,8 +153,8 @@ Module map:
 | `tools/registry.py`         | `register/get_tools/execute_tool` — tools declared & executed here |
 | `tools/preflight.py`        | `system_info` — host facts (allowlisted read-only commands)  |
 | `tools/kubernetes.py`       | 12 kubectl tools: pods, pod status/logs, deployments, events, nodes, top (cpu/mem), hpa, pvc, services, contexts |
-| `tools/system.py`           | systemd/journal/ss/ps tools — services, journals, ports, top CPU/memory, disk usage |
-| `tools/windows.py`          | `win_*` PowerShell tools — services, processes, volumes, event logs, ports, OS facts, hotfixes |
+| `tools/system.py`           | systemd/journal/ss/ps/df tools — services, journals (per-unit + whole-system), kernel ring buffer, ports, top CPU/memory, disk usage, pending package updates |
+| `tools/windows.py`          | `win_*` PowerShell tools — services, processes, volumes, event logs, ports, OS facts, hotfixes, driver status/versions, pending driver updates |
 | `tools/docker.py`           | read-only docker tools — ps, inspect, logs, stats, images, networks, volumes, disk usage, compose ls/ps |
 | `tools/terraform.py`        | `tf_show` / `tf_state_list` / `tf_plan` (working directory)  |
 | `tools/helm.py`             | `helm_list` / `helm_status` / `helm_history` — release reads only (Phase 9) |

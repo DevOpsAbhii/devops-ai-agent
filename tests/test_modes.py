@@ -74,9 +74,10 @@ class ToolFilteringTests(unittest.TestCase):
         for expected in (
             "system_info", "sys_service_status", "sys_service_logs",
             "sys_open_ports", "sys_top_processes", "sys_top_memory",
-            "sys_disk_usage",
+            "sys_disk_usage", "sys_logs", "sys_dmesg", "sys_updates",
             "win_services", "win_processes", "win_disks", "win_events",
             "win_network", "win_os_info", "win_updates",
+            "win_drivers", "win_driver_status", "win_driver_updates",
         ):
             self.assertIn(expected, names)
         # …and the infrastructure/CI surface is out.
@@ -112,7 +113,7 @@ class AgentModeTests(unittest.TestCase):
         self.assertEqual(self.agent.mode, "system")
         self.assertEqual(self.agent.messages[0],
                          {"role": "system", "content": SYSTEM_MODE_PROMPT})
-        self.assertIn("14 tools active", text)
+        self.assertIn("20 tools active", text)
         self.assertEqual(self.agent.messages[1]["content"], "hi")
 
     def test_set_mode_to_current_mode_is_idempotent(self):
@@ -208,9 +209,18 @@ class WindowsToolTests(unittest.TestCase):
         os.environ["PATH"] = self.dir + os.pathsep + self._old_path
         self.addCleanup(setenv, "PATH", self._old_path)
 
-        from tools.windows import _win_services, _win_events
+        from tools.windows import (
+            _win_events,
+            _win_services,
+            _win_drivers,
+            _win_driver_status,
+            _win_driver_updates,
+        )
         self._win_services = _win_services
         self._win_events = _win_events
+        self._win_drivers = _win_drivers
+        self._win_driver_status = _win_driver_status
+        self._win_driver_updates = _win_driver_updates
 
     def test_win_services_lists_with_get_service(self):
         out = self._win_services({})
@@ -231,6 +241,62 @@ class WindowsToolTests(unittest.TestCase):
             self._win_events({"log": "Custom"})
         with self.assertRaises(Exception):
             self._win_events({"count": 500})
+
+    def test_win_driver_tools_are_fixed_readonly_scripts(self):
+        self.assertIn("Win32_PnPSignedDriver", self._win_drivers({}))
+        self.assertIn("Sort-Object DriverDate", self._win_drivers({}))
+        self.assertIn("ConfigManagerErrorCode -ne 0",
+                      self._win_driver_status({}))
+        out = self._win_driver_updates({})
+        self.assertIn("Microsoft.Update.Session", out)
+        self.assertIn("Type='Driver'", out)
+        self.assertNotIn("Install", out.replace("IsInstalled", ""))
+        with self.assertRaises(Exception):
+            self._win_drivers({"count": 1000})
+
+
+class LinuxSystemToolTests(unittest.TestCase):
+    """sys_logs / sys_dmesg / sys_updates: stubs + exact validation."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="modes-sys-")
+        self.addCleanup(lambda: __import__("shutil").rmtree(
+            self.dir, ignore_errors=True))
+        for name, body in (
+            ("journalctl", '#!/bin/sh\necho "JCTL: $*"\n'),
+            ("dmesg", '#!/bin/sh\necho "DMESG: $*"\n'),
+            ("apt", '#!/bin/sh\necho "APT: $*"\n'),
+        ):
+            stub = os.path.join(self.dir, name)
+            with open(stub, "w") as fh:
+                fh.write(body)
+            os.chmod(stub, os.stat(stub).st_mode | stat.S_IEXEC)
+        self._old_path = os.environ["PATH"]
+        os.environ["PATH"] = self.dir + os.pathsep + self._old_path
+        self.addCleanup(setenv, "PATH", self._old_path)
+
+        from tools.system import _sys_logs, _sys_dmesg, _sys_updates
+        self._sys_logs = _sys_logs
+        self._sys_dmesg = _sys_dmesg
+        self._sys_updates = _sys_updates
+
+    def test_sys_logs_defaults_and_priority_filter(self):
+        self.assertIn("JCTL: --no-pager -n 100",
+                      self._sys_logs({}))
+        out = self._sys_logs({"priority": "err", "count": 25})
+        self.assertIn("-n 25", out)
+        self.assertIn("-p err", out)
+        for bad in ({"priority": "errors"}, {"count": 0}, {"count": 9001}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(Exception):
+                    self._sys_logs(bad)
+
+    def test_sys_dmesg_uses_human_timestamps(self):
+        self.assertIn("DMESG: -T", self._sys_dmesg({}))
+
+    def test_sys_updates_uses_first_package_manager_found(self):
+        out = self._sys_updates({})
+        self.assertIn("APT: list --upgradable", out)
 
 
 def setenv(key, value):

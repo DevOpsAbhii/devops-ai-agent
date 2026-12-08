@@ -211,7 +211,7 @@ story += [
         ["Language", "Python 3.10+ (stdlib tools + openai SDK + python-dotenv)"],
         ["Phases complete", "1 – 15  (Phase 15: zero-setup model gateway — "
                             "no API key on any user's machine)"],
-        ["Tools", "70 real, read-only tools across 17 domains"],
+        ["Tools", "76 real, read-only tools across 17 domains"],
         ["Latest release", "v0.1.8 — devopsiq on PyPI + GHCR image "
                            "(multi-arch); zero-setup via the model gateway, "
                            "ModelGo backend, approval gate, streaming, "
@@ -252,8 +252,8 @@ story += [
         "Holds a conversation with GLM 5.3 through the bundled model "
         "gateway (proxy/) to ModelGo's OpenAI-compatible endpoint — with "
         "no API key on the user's machine.",
-        "Has 70 real, read-only tools across seventeen domains: host facts, "
-        "Kubernetes (12), Linux system (6), Windows host (7), "
+        "Has 76 real, read-only tools across seventeen domains: host facts, "
+        "Kubernetes (12), Linux system (9), Windows host (10), "
         "Docker + Compose (10), Terraform (3), Helm (3), Argo CD (2), "
         "Istio (1), Trivy (1), git/GitHub + Actions (7), cloud identity "
         "(4), cloud resources (3), monitoring/logging (3), New Relic (2), "

@@ -145,6 +145,13 @@ class ToolContractTests(unittest.TestCase):
                 "win_network",
                 "win_os_info",
                 "win_updates",
+                # Logs and drivers (host modes)
+                "sys_logs",
+                "sys_dmesg",
+                "sys_updates",
+                "win_drivers",
+                "win_driver_status",
+                "win_driver_updates",
             },
         )
 
