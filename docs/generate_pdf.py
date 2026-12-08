@@ -212,7 +212,7 @@ story += [
         ["Phases complete", "1 – 15  (Phase 15: zero-setup model gateway — "
                             "no API key on any user's machine)"],
         ["Tools", "61 real, read-only tools across 15 domains"],
-        ["Latest release", "v0.1.7 — devopsiq on PyPI + GHCR image "
+        ["Latest release", "v0.1.8 — devopsiq on PyPI + GHCR image "
                            "(multi-arch); zero-setup via the model gateway, "
                            "ModelGo backend, approval gate, streaming, "
                            "conversation persistence"],

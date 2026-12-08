@@ -279,12 +279,11 @@ story += [
     H2("4.1 Interactive REPL"),
     *code_text("""
 devopsiq
-""", cap="Banner shows the model, backend, store location, and 61 tools."),
+""", cap="A two-line greeting opens the REPL — commands via /help, "
+         "model/backend via /model."),
     *code_text("""
-DevOps AI Agent (Phase 15 — 61 read-only tools, persistent investigations)
-Model:   glm-5.3
-Backend: https://model-gateway.example.com/v1   (the bundled proxy)
-Store:   /home/you/.devops-ai-agent/investigations
+I am DevOpsAI Agent, created by DevOpsAbhii for this purpose — DevOps troubleshooting and investigation.
+Ask me anything (/help for commands, 'exit' to quit).
 
 You: The checkout service container keeps exiting in Docker. Investigate.
 Agent: (docker_ps → docker_inspect → docker_logs, tracks hypotheses,
