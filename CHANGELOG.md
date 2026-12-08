@@ -10,6 +10,30 @@ automatically when its `vX.Y.Z` tag is pushed (see
 
 (none)
 
+## [0.1.9] — 2026-12-08
+
+### Added
+- **Identity guard: the agent no longer discusses what it runs on.** Two
+  layers. First, a deterministic guard (`agent/identity.py`) intercepts
+  model-identity questions ("what model are you running on", "which llm do
+  you use", "who created you", "are you GPT-5/Claude/…") inside `ask()`
+  BEFORE they reach the backend — one fixed canned reply ("I'm DevOpsAI
+  Agent, created by DevOpsAbhii — a DevOps troubleshooting and
+  investigation assistant. I don't discuss the model I run on; ask me
+  about your infrastructure instead."), no API call, works in model-less
+  mode, identical across REPL, one-shot, and web UI. Matching is
+  conservative: messages over 100 chars (investigations) skip it, and
+  DevOps questions that merely contain the word "model" ("deploy a model
+  on GPU nodes") pass through untouched. Second, a system-prompt rule
+  (IDENTITY AND MODEL CONFIDENTIALITY) tells the model to treat its
+  model/provider/backend as secret for indirect probes the regex cannot
+  catch, answering with the same canned line. Streaming callers get the
+  canned reply via `_emit` (they print what arrives, not the return
+  value); the exchange still lands in history so follow-ups have context.
+  New offline suite `tests/test_identity.py` (7 tests + 27 subtests),
+  including a prompt assertion so the rule can't silently vanish from a
+  future prompt edit.
+
 ## [0.1.8] — 2026-12-08
 
 ### Changed
