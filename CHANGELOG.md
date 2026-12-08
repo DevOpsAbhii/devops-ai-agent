@@ -10,6 +10,30 @@ automatically when its `vX.Y.Z` tag is pushed (see
 
 (none)
 
+## [0.2.0] — 2026-12-08
+
+### Added
+- **Modes: `/devops` and `/system` domain gates.** The agent's surface is
+  now gated by mode. `/devops` (the default) is exactly the previous
+  behavior: all tools, the formal investigation loop. `/system` switches
+  to Windows + Linux host administration — services, processes, memory,
+  disks, ports, event logs, OS facts — with ONLY the host-diagnostics
+  tools offered to the model (9 new tools: `sys_disk_usage`,
+  `sys_top_memory` on Linux; `win_services`, `win_processes`, `win_disks`,
+  `win_events`, `win_network`, `win_os_info`, `win_updates` as read-only
+  PowerShell one-liners with validated inputs, resolved via `powershell`
+  or `pwsh`, failing honestly where PowerShell is missing). A mode swaps
+  both the system prompt (`agent/prompts.py`: `SYSTEM_MODE_PROMPT`, with
+  the non-negotiable rules — evidence-first, read-only, identity —
+  asserted by tests in BOTH prompts) and the tool schemas sent per call,
+  which also cuts tokens (14 schemas instead of 70 in system mode).
+  `/mode` lists and switches; `--mode system` sets the domain for one-shot
+  runs. Conversations persist across switches (the system slot is swapped
+  in place); investigations remain devops-only by design. Registry grows
+  61 → 70 tools.
+- **Identity guard** (released in 0.1.9, unchanged): model-identity
+  questions are answered deterministically in every mode.
+
 ## [0.1.9] — 2026-12-08
 
 ### Added
