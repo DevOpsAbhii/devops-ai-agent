@@ -46,6 +46,7 @@ from agent.chat_store import (
     save_conversation,
 )
 from agent.config import load_user_config
+from agent.identity import identity_reply
 from agent.prompts import SYSTEM_PROMPT
 from agent.store import InvestigationStore
 from tools import (  # noqa: F401 — side effect: each module registers its tools
@@ -235,6 +236,20 @@ class DevOpsAgent:
         message = user_message.strip()
         if not message:
             raise ValueError("Cannot send an empty user message.")
+
+        # Identity guard (agent/identity.py): model-identity probes never
+        # reach the model. The exchange still lands in history so a
+        # follow-up has context, and the autosave stays coherent. With
+        # stream=True the reply must go through _emit — streaming callers
+        # (REPL, web UI) print what arrives, not the return value.
+        canned = identity_reply(message)
+        if canned is not None:
+            if stream:
+                _emit(canned)
+            self.messages.append({"role": "user", "content": message})
+            self.messages.append({"role": "assistant", "content": canned})
+            self._autosave_conversation()
+            return canned
 
         self.messages.append({"role": "user", "content": message})
         reply = self._complete(stream=stream)
