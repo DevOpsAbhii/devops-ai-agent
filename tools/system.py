@@ -1,8 +1,9 @@
-"""Read-only Linux system tools (Phase 5).
+"""Read-only Linux system tools (Phase 5; disk/memory added with modes).
 
-Four tools for on-host operational problems: service status (systemctl),
-service journal logs (journalctl), open TCP ports (ss), and the top CPU
-consumers (ps). Same contract and safety model as the other modules.
+Six tools for on-host operational problems: service status (systemctl),
+service journal logs (journalctl), open TCP ports (ss), the top CPU and
+memory consumers (ps), and disk usage per mount (df). Same contract and
+safety model as the other modules.
 
 Safety model:
 - Only fixed argv templates are ever built: `systemctl status <unit>
@@ -73,6 +74,16 @@ def _sys_open_ports(args: dict) -> str:
 def _sys_top_processes(args: dict) -> str:
     return read_command_output(
         ("ps", "aux", "--sort=-%cpu", "--no-headers"), timeout=_TIMEOUT_S
+    )
+
+
+def _sys_disk_usage(args: dict) -> str:
+    return read_command_output(("df", "-h"), timeout=_TIMEOUT_S)
+
+
+def _sys_top_memory(args: dict) -> str:
+    return read_command_output(
+        ("ps", "aux", "--sort=-%mem", "--no-headers"), timeout=_TIMEOUT_S
     )
 
 
@@ -156,7 +167,39 @@ SYS_TOP_PROCESSES = Tool(
     executor=_sys_top_processes,
 )
 
+SYS_DISK_USAGE = Tool(
+    name="sys_disk_usage",
+    description=(
+        "Disk usage of every mounted filesystem on the host (df -h): size, "
+        "used/available, mount point. Use for 'is the disk full', 'which "
+        "mount is filling up'. Read-only."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {},
+        "additionalProperties": False,
+    },
+    executor=_sys_disk_usage,
+)
+
+SYS_TOP_MEMORY = Tool(
+    name="sys_top_memory",
+    description=(
+        "List the processes consuming the most memory on the host (ps aux "
+        "sorted by %mem, no header). Use for 'what is eating RAM'. "
+        "Read-only."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {},
+        "additionalProperties": False,
+    },
+    executor=_sys_top_memory,
+)
+
 register(SYS_SERVICE_STATUS)
 register(SYS_SERVICE_LOGS)
 register(SYS_OPEN_PORTS)
 register(SYS_TOP_PROCESSES)
+register(SYS_DISK_USAGE)
+register(SYS_TOP_MEMORY)

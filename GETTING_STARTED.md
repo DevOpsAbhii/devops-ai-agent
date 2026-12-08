@@ -88,7 +88,7 @@ You'll see a short greeting, then a `You:` prompt:
 
 ```
 I am DevOpsAI Agent, created by DevOpsAbhii for this purpose — DevOps troubleshooting and investigation.
-Ask me anything (/help for commands, 'exit' to quit).
+Ask me anything (devops mode — /mode to switch domain, /help for commands, 'exit' to quit).
 ```
 
 Now ask something real about **your** machine. Safe first questions that

@@ -329,11 +329,11 @@ class CliTests(unittest.TestCase):
 
     def test_parse_args_defaults(self):
         self.assertEqual(
-            main_module.parse_args([]), (None, False, None, False, None, None)
+            main_module.parse_args([]), (None, False, None, False, None, None, None)
         )
         self.assertEqual(
             main_module.parse_args(["why is it down?"]),
-            ("why is it down?", False, None, False, None, None),
+            ("why is it down?", False, None, False, None, None, None),
         )
 
     def test_parse_args_all_flags(self):
@@ -342,18 +342,18 @@ class CliTests(unittest.TestCase):
              "why", "is it down?"]
         )
         self.assertEqual(
-            args, ("why is it down?", True, "/tmp/s", True, "r.json", None))
+            args, ("why is it down?", True, "/tmp/s", True, "r.json", None, None))
 
     def test_parse_args_flags_only_runs_repl(self):
         self.assertEqual(
             main_module.parse_args(["--json", "--resume"]),
-            (None, True, None, True, None, None),
+            (None, True, None, True, None, None, None),
         )
 
     def test_parse_args_flag_without_value_is_ignored(self):
         self.assertEqual(
             main_module.parse_args(["--store-dir"]),
-            (None, False, None, False, None, None),
+            (None, False, None, False, None, None, None),
         )
 
     # --- --store-dir ----------------------------------------------------------

@@ -135,6 +135,16 @@ class ToolContractTests(unittest.TestCase):
                 "aws_ec2_instances",
                 "gcloud_compute_instances",
                 "az_vm_list",
+                # Host modes (Linux depth + Windows host)
+                "sys_disk_usage",
+                "sys_top_memory",
+                "win_services",
+                "win_processes",
+                "win_disks",
+                "win_events",
+                "win_network",
+                "win_os_info",
+                "win_updates",
             },
         )
 

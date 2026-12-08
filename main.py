@@ -11,6 +11,7 @@ One-shot (for cron / CI / scripts):
     python main.py --resume --json "any update?"             # continue prior run
     python main.py --store-dir DIR --out report.json "..."   # pipeline paths
     python main.py --model openai/gpt-4o-mini "..."          # one-run model override
+    python main.py --mode system "is the C: drive about to fill?"  # host domain
 
 One-shot mode sends the problem once, prints the agent's report, and exits
 with a status code (0 = completed, 1 = setup/API error). With --json the
@@ -46,6 +47,7 @@ from openai import (
 
 from agent.agent import DevOpsAgent
 from agent.config import config_path, save_user_config
+from agent.modes import mode_list_text, tools_for_mode
 from tools import approval
 
 EXIT_WORDS = {"exit", "quit"}
@@ -68,6 +70,10 @@ COMMAND_ALIASES = {
     "/approvals": "/approvals",
     "/help": "/help",
     "/?": "/help",
+    "/devops": "/devops",
+    "/system": "/system",
+    "/mode": "/mode",
+    "/modes": "/mode",
 }
 
 
@@ -108,11 +114,24 @@ def handle_command(text: str, agent: DevOpsAgent) -> str | None:
                    "would be confirmed here)")
     if canonical == "/model":
         return handle_model_command(rest, agent)
+    if canonical in ("/devops", "/system"):
+        return agent.set_mode(canonical.lstrip("/"))
+    if canonical == "/mode":
+        if rest.strip():
+            try:
+                return agent.set_mode(rest.strip())
+            except ValueError as exc:
+                return str(exc)
+        return (
+            f"Current mode: {agent.mode}\n"
+            f"Available modes:\n{mode_list_text()}\n"
+            "Switch: /mode <name> (or just /devops, /system)."
+        )
     if canonical == "/help":
         tool_count = len(agent.tools)
         return (
             "Commands:\n"
-            "  /investigate <problem>   start an investigation\n"
+            "  /investigate <problem>   start an investigation (devops mode)\n"
             "  /investigation           status of the active one (/status)\n"
             "  /investigations          list saved ones (/history)\n"
             "  /report                  show the active investigation's report\n"
@@ -121,7 +140,13 @@ def handle_command(text: str, agent: DevOpsAgent) -> str | None:
             "  /newchat                 start a fresh conversation (/new)\n"
             "  /approvals               approval-gate audit trail\n"
             f"  /model [<name>]          show or switch the model\n"
-            f"\nTools: {tool_count} read-only diagnostics available.\n"
+            "Modes:\n"
+            "  /devops                  infrastructure investigation mode (default)\n"
+            "  /system                  Windows + Linux host administration\n"
+            "  /mode [<name>]           show modes, or switch\n"
+            f"\nTools: {tool_count} read-only diagnostics registered "
+            f"({len(tools_for_mode(agent.mode, agent.tools))} active in "
+            f"{agent.mode} mode).\n"
             "One-shot (for scripts): python main.py [flags] \"<problem>\"\n"
             "Type 'exit' to quit."
         )
@@ -160,9 +185,10 @@ class OneShotArgs(NamedTuple):
     resume: bool           # --resume (continue the newest in-progress record)
     out: str | None        # --out PATH (also write the JSON report there)
     model: str | None      # --model NAME (one-run model override)
+    mode: str | None       # --mode NAME (one-run domain: devops | system)
 
 
-_VALUE_FLAGS = ("--store-dir", "--out", "--model")
+_VALUE_FLAGS = ("--store-dir", "--out", "--model", "--mode")
 
 
 def _flag_value(argv: list[str], flag: str) -> str | None:
@@ -181,15 +207,17 @@ def parse_args(argv: list[str]) -> OneShotArgs:
     report; --resume continues the newest in-progress record from the store;
     --store-dir PATH overrides the persistence directory for this run; --out
     PATH additionally writes the JSON report to an exact path; --model NAME
-    overrides the model for this run (highest model precedence). Example:
+    overrides the model for this run (highest model precedence); --mode NAME
+    picks the domain for this run (devops | system, default devops). Example:
     `python main.py --json --out r.json "why is it down?"` ->
-    ("why is it down?", True, None, False, "r.json", None).
+    ("why is it down?", True, None, False, "r.json", None, None).
     """
     as_json = "--json" in argv
     do_resume = "--resume" in argv
     store_dir = _flag_value(argv, "--store-dir")
     out = _flag_value(argv, "--out")
     model = _flag_value(argv, "--model")
+    mode = _flag_value(argv, "--mode")
     positionals: list[str] = []
     skip_next = False
     for arg in argv:
@@ -204,8 +232,9 @@ def parse_args(argv: list[str]) -> OneShotArgs:
         positionals.append(arg)
     text = " ".join(positionals).strip()
     if not positionals or not text:
-        return OneShotArgs(None, as_json, store_dir, do_resume, out, model)
-    return OneShotArgs(text, as_json, store_dir, do_resume, out, model)
+        return OneShotArgs(None, as_json, store_dir, do_resume, out, model,
+                           mode)
+    return OneShotArgs(text, as_json, store_dir, do_resume, out, model, mode)
 
 
 def run_one_shot(
@@ -216,6 +245,7 @@ def run_one_shot(
     resume: bool = False,
     out: str | None = None,
     model: str | None = None,
+    mode: str | None = None,
 ) -> int:
     """Non-interactive single run: send `task`, print the result, exit cleanly.
 
@@ -225,8 +255,9 @@ def run_one_shot(
     for a report and there is none to give. The record is auto-saved on every
     mutation regardless; store_dir points persistence somewhere else for this
     run, resume continues the newest in-progress record before asking, out
-    additionally writes the JSON report to an exact path, and model overrides
-    the model for this run. `agent` lets embedders reuse a configured agent
+    additionally writes the JSON report to an exact path, model overrides
+    the model for this run, and mode picks the domain for this run.
+    `agent` lets embedders reuse a configured agent
     (also the test seam); default builds a fresh one from the environment.
     """
     if agent is None:
@@ -235,6 +266,13 @@ def run_one_shot(
         except ValueError as exc:
             print(f"[setup] {exc}", file=sys.stderr)
             return 1
+
+    try:
+        if mode is not None:
+            agent.set_mode(mode)
+    except ValueError as exc:
+        print(f"[setup] {exc}", file=sys.stderr)
+        return 1
 
     if store_dir is not None:
         agent.use_store_dir(store_dir)
@@ -319,10 +357,13 @@ def main() -> int:
             resume=args.resume,
             out=args.out,
             model=args.model,
+            mode=args.mode,
         )
 
     try:
         agent = DevOpsAgent(model=args.model)
+        if args.mode is not None:
+            agent.set_mode(args.mode)
     except ValueError as exc:
         print(f"[setup] {exc}", file=sys.stderr)
         return 1
@@ -349,7 +390,8 @@ def main() -> int:
 
     print("I am DevOpsAI Agent, created by DevOpsAbhii for this purpose — "
           "DevOps troubleshooting and investigation.")
-    print("Ask me anything (/help for commands, 'exit' to quit).")
+    print(f"Ask me anything ({agent.mode} mode — /mode to switch domain, "
+          "/help for commands, 'exit' to quit).")
     print()
 
     # Phase 7/11: pick up the newest conversation (and its linked

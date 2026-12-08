@@ -200,27 +200,27 @@ class OneShotCliTests(unittest.TestCase):
 
     def test_parse_args(self):
         self.assertEqual(
-            main_module.parse_args([]), (None, False, None, False, None, None)
+            main_module.parse_args([]), (None, False, None, False, None, None, None)
         )
         self.assertEqual(
             main_module.parse_args(["why is it down?"]),
-            ("why is it down?", False, None, False, None, None),
+            ("why is it down?", False, None, False, None, None, None),
         )
         self.assertEqual(
             main_module.parse_args(["--json", "why", "is it down?"]),
-            ("why is it down?", True, None, False, None, None),
+            ("why is it down?", True, None, False, None, None, None),
         )
         self.assertEqual(
             main_module.parse_args(["--json"]),
-            (None, True, None, False, None, None),
+            (None, True, None, False, None, None, None),
         )
         self.assertEqual(
             main_module.parse_args(["--model", "openai/gpt-4o-mini", "why?"]),
-            ("why?", False, None, False, None, "openai/gpt-4o-mini"),
+            ("why?", False, None, False, None, "openai/gpt-4o-mini", None),
         )
         self.assertEqual(
             main_module.parse_args(["--model", "anthropic/claude-sonnet-5"]),
-            (None, False, None, False, None, "anthropic/claude-sonnet-5"),
+            (None, False, None, False, None, "anthropic/claude-sonnet-5", None),
         )
 
     def test_slash_command_routes_without_model(self):

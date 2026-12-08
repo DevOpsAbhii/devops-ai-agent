@@ -73,11 +73,12 @@ for it.
 Today the agent:
 - holds a conversation with **GLM 5.3** through the **bundled model gateway**
   (`proxy/`) to **ModelGo** — with no key configured on the user's machine;
-- has **61 real, read-only tools** across fifteen domains: host facts,
-  Kubernetes (12 tools), Linux system (4), Docker + Compose (10),
-  Terraform (3), Helm (3), Argo CD (2), Istio (1), security/Trivy (1),
-  git/GitHub + Actions (7), cloud identity (4), monitoring/logging (3),
-  New Relic (2), Ansible (2), plus the 3 investigation tools;
+- has **70 real, read-only tools** across seventeen domains: host facts,
+  Kubernetes (12 tools), Linux system (6), Windows host (7),
+  Docker + Compose (10), Terraform (3), Helm (3), Argo CD (2), Istio (1),
+  security/Trivy (1), git/GitHub + Actions (7), cloud identity (4),
+  cloud resources (3), monitoring/logging (3), New Relic (2), Ansible (2),
+  plus the 3 investigation tools;
 - runs a **tool-use loop**: when the model decides a question needs evidence,
   it requests the tool, the application executes it locally, and the real
   output is fed back to the model, which then answers from it;
@@ -87,6 +88,12 @@ Today the agent:
   builds, conclude with root cause + remediation + verification, and end with
   a structured report. The tracked state lives in the application, so
   `/investigation` and `/report` show it directly.
+- runs **domain modes** (`agent/modes.py`): `/devops` (default — everything
+  above) and `/system` for Windows + Linux host administration (services,
+  processes, memory, disks, ports, event logs, OS facts). A mode swaps the
+  system prompt AND the tools offered — `/system` never shows the model
+  Kubernetes/CI/cloud schemas, which also cuts tokens per call. `--mode
+  system` does the same for one-shot runs.
 
 It is **read-only by design**: every tool is a static, allowlisted command
 template — the model can never pass arbitrary command text, can never select
@@ -136,7 +143,9 @@ Module map:
 | --------------------------- | ------------------------------------------------------------ |
 | `main.py`                   | REPL loop, one-shot CLI, environment loading, `/investigate` commands, error messages, model-less start |
 | `agent/agent.py`            | `DevOpsAgent` — client (`None` = model-less mode), history, `ask()`, `_complete()` loop |
-| `agent/prompts.py`          | The system prompt (versioned/tested separately)              |
+| `agent/prompts.py`          | The system prompts, split by mode (versioned/tested separately) |
+| `agent/modes.py`            | Mode registry: `/devops` vs `/system` — prompt + tool selection per domain |
+| `agent/identity.py`         | Identity guard: model-identity questions answered deterministically, never reaching the model |
 | `agent/investigation.py`    | First-class investigation record: hypotheses, verdicts, evidence, report renderer (pure data) |
 | `agent/store.py`            | `InvestigationStore` — one JSON file per record, atomic writes, resume/list (Phase 7) |
 | `agent/chat_store.py`       | `ChatStore` — one JSON file per conversation, atomic writes, turn-boundary pruning, resume/list (Phase 11) |
@@ -144,7 +153,8 @@ Module map:
 | `tools/registry.py`         | `register/get_tools/execute_tool` — tools declared & executed here |
 | `tools/preflight.py`        | `system_info` — host facts (allowlisted read-only commands)  |
 | `tools/kubernetes.py`       | 12 kubectl tools: pods, pod status/logs, deployments, events, nodes, top (cpu/mem), hpa, pvc, services, contexts |
-| `tools/system.py`           | systemd/journal/ss/ps tools — services, journals, ports, top processes |
+| `tools/system.py`           | systemd/journal/ss/ps tools — services, journals, ports, top CPU/memory, disk usage |
+| `tools/windows.py`          | `win_*` PowerShell tools — services, processes, volumes, event logs, ports, OS facts, hotfixes |
 | `tools/docker.py`           | read-only docker tools — ps, inspect, logs, stats, images, networks, volumes, disk usage, compose ls/ps |
 | `tools/terraform.py`        | `tf_show` / `tf_state_list` / `tf_plan` (working directory)  |
 | `tools/helm.py`             | `helm_list` / `helm_status` / `helm_history` — release reads only (Phase 9) |
@@ -169,6 +179,8 @@ Module map:
 | `tests/test_phase9.py`      | Offline suite: New Relic env-credential + payload tests, trivy/helm/argocd/istio/compose argv templates (Phase 9) |
 | `tests/test_phase11.py`     | Offline suite: conversation save/restore, linked investigations, pruning, /conversations, /newchat, --resume (Phase 11) |
 | `tests/test_phase12.py`     | Offline suite: streamed text/tool-call reassembly, keep-alive chunks, stream flag plumbing (Phase 12) |
+| `tests/test_identity.py`    | Offline suite: the identity guard — interception, pass-through, prompt-policy assertions |
+| `tests/test_modes.py`       | Offline suite: mode registry, tool filtering, prompt swap, CLI + `--mode`, Windows tool stubs |
 | `pyproject.toml`            | Package `devopsiq`: metadata, MIT, console script `devopsiq = main:main` (Phase 10) |
 | `Dockerfile`                | Prebuilt image: slim base + kubectl/helm/trivy/gh + app, non-root, `/data` record store (Phase 10) |
 | `.github/workflows/release.yml` | Tag-driven release: test gate → PyPI (Trusted Publishing) + GHCR multi-arch (Phase 10) |
@@ -507,6 +519,7 @@ Recommended CLIs, by domain:
 | ------------ | ------------------------------------------------ |
 | Kubernetes   | `kubectl` (configured cluster context; metrics-server for `top`) |
 | Linux system | `systemctl`, `journalctl`, `ss`, `ps` (systemd host) |
+| Windows host | `powershell` or `pwsh` — only for the `win_*` tools, and only when the agent runs ON that Windows host |
 | Docker       | `docker` (daemon running); `docker compose` for the compose tools |
 | Terraform    | `terraform` (initialized working directory)      |
 | Helm         | `helm` (kubeconfig)                              |
@@ -634,7 +647,7 @@ tools and commands are available via `/help` and `/model`):
 
 ```
 I am DevOpsAI Agent, created by DevOpsAbhii for this purpose — DevOps troubleshooting and investigation.
-Ask me anything (/help for commands, 'exit' to quit).
+Ask me anything (devops mode — /mode to switch domain, /help for commands, 'exit' to quit).
 
 You: The checkout service container keeps exiting in Docker. Investigate.
 Agent: (docker_ps → docker_inspect → docker_logs, tracks hypotheses, and
@@ -797,6 +810,14 @@ handled locally and never reach the model.
   shipped client token rotates independently of billing — users install
   `devopsiq` and ask with no API key, no `.env`, no account. Power users
   set `MODELGO_API_KEY` to call ModelGo directly.
+- **Modes — domain gates. ✅ Done.** `/devops` (default, unchanged) and
+  `/system` — Windows + Linux host administration with only the host
+  tools offered (`sys_*`, `win_*`, `system_info`). Windows tools are
+  read-only PowerShell one-liners that run on Windows hosts (or any host
+  with PowerShell Core); they fail honestly where PowerShell is missing.
+  One-shot: `--mode system`. Also in this drop: the identity guard — the
+  agent refuses model-identity questions, deterministically, before they
+  reach the model.
 - **Later — deeper cloud/observability reads** (storage, LBs, databases;
   New Relic dashboards/entities, Prometheus range queries) behind the
   same patterns; first real mutating tools behind the Phase 14 gate when

@@ -211,7 +211,7 @@ story += [
         ["Language", "Python 3.10+ (stdlib tools + openai SDK + python-dotenv)"],
         ["Phases complete", "1 – 15  (Phase 15: zero-setup model gateway — "
                             "no API key on any user's machine)"],
-        ["Tools", "61 real, read-only tools across 15 domains"],
+        ["Tools", "70 real, read-only tools across 17 domains"],
         ["Latest release", "v0.1.8 — devopsiq on PyPI + GHCR image "
                            "(multi-arch); zero-setup via the model gateway, "
                            "ModelGo backend, approval gate, streaming, "
@@ -252,12 +252,12 @@ story += [
         "Holds a conversation with GLM 5.3 through the bundled model "
         "gateway (proxy/) to ModelGo's OpenAI-compatible endpoint — with "
         "no API key on the user's machine.",
-        "Has 61 real, read-only tools across fifteen domains: host facts, "
-        "Kubernetes (12), Linux system (4), Docker + Compose (10), "
-        "Terraform (3), Helm (3), Argo CD (2), Istio (1), Trivy (1), "
-        "git/GitHub + Actions (7), cloud identity (4), monitoring/logging "
-        "(3), New Relic (2), Ansible (2), plus the 3 investigation "
-        "meta-tools.",
+        "Has 70 real, read-only tools across seventeen domains: host facts, "
+        "Kubernetes (12), Linux system (6), Windows host (7), "
+        "Docker + Compose (10), Terraform (3), Helm (3), Argo CD (2), "
+        "Istio (1), Trivy (1), git/GitHub + Actions (7), cloud identity "
+        "(4), cloud resources (3), monitoring/logging (3), New Relic (2), "
+        "Ansible (2), plus the 3 investigation meta-tools.",
         "Runs a tool-use loop: when the model decides a question needs "
         "evidence, it requests the tool, the application executes it locally, "
         "and the real output is fed back to the model, which then answers "
@@ -1532,7 +1532,7 @@ python3 -m venv .venv
     H2("Example session"),
     *code_text("""
 I am DevOpsAI Agent, created by DevOpsAbhii for this purpose — DevOps troubleshooting and investigation.
-Ask me anything (/help for commands, 'exit' to quit).
+Ask me anything (devops mode — /mode to switch domain, /help for commands, 'exit' to quit).
 
 You: The checkout service container keeps exiting in Docker. Investigate.
 Agent: (docker_ps -> docker_inspect -> docker_logs, tracks hypotheses, and

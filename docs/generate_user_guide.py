@@ -283,7 +283,7 @@ devopsiq
          "model/backend via /model."),
     *code_text("""
 I am DevOpsAI Agent, created by DevOpsAbhii for this purpose — DevOps troubleshooting and investigation.
-Ask me anything (/help for commands, 'exit' to quit).
+Ask me anything (devops mode — /mode to switch domain, /help for commands, 'exit' to quit).
 
 You: The checkout service container keeps exiting in Docker. Investigate.
 Agent: (docker_ps → docker_inspect → docker_logs, tracks hypotheses,
@@ -305,10 +305,15 @@ You: exit
          "history)  · alias /end"],
         ["/model [<name>]", "Show the active model, or save a default "
          "and switch to it"],
+        ["/devops", "Switch to DevOps investigation mode (default)"],
+        ["/system", "Switch to Windows + Linux host administration — "
+         "services, processes, disks, ports, event logs"],
+        ["/mode [<name>]", "Show the modes, or switch between them"],
     ], [4.9 * cm, 11.6 * cm], mono_cols=(0,)),
     H2("4.2 One-shot (cron / CI / scripts)"),
     *code_text("""
 devopsiq "why is api-5d6f crash-looping?"            # investigate, print, exit
+devopsiq --mode system "is the disk about to fill?"  # host-admin domain
 devopsiq --json "why is api-5d6f crash-looping?"     # structured JSON report
 devopsiq --resume --json "any update?"               # continue a prior run
 devopsiq --store-dir /tmp/runs --out report.json "…" # pipeline paths

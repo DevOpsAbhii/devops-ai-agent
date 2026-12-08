@@ -47,7 +47,13 @@ from agent.chat_store import (
 )
 from agent.config import load_user_config
 from agent.identity import identity_reply
-from agent.prompts import SYSTEM_PROMPT
+from agent.modes import (
+    DEFAULT_MODE,
+    MODES,
+    mode_prompt,
+    normalize_mode,
+    tools_for_mode,
+)
 from agent.store import InvestigationStore
 from tools import (  # noqa: F401 — side effect: each module registers its tools
     ansible,
@@ -66,6 +72,7 @@ from tools import (  # noqa: F401 — side effect: each module registers its too
     system,
     terraform,
     trivy,
+    windows,
 )
 from tools.investigation import (
     finish_investigation,
@@ -210,11 +217,15 @@ class DevOpsAgent:
                 api_key=self.api_key or CLIENT_TOKEN, base_url=self.base_url
             )
 
-        # Short-term conversation history. Starts with the system prompt;
-        # grows as user, model, and tool results exchange turns. Phase 11
-        # makes it durable: auto-saved after every exchange and restored
-        # (with the investigation it was linked to) on the next run.
-        self.messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
+        # Short-term conversation history. Starts with the active mode's
+        # system prompt; grows as user, model, and tool results exchange
+        # turns. Phase 11 makes it durable: auto-saved after every exchange
+        # and restored (with the investigation it was linked to) on the
+        # next run.
+        self.mode: str = DEFAULT_MODE
+        self.messages: list[dict] = [
+            {"role": "system", "content": mode_prompt(self.mode)}
+        ]
 
         # Name of the saved investigation the active conversation was linked
         # to (set when a conversation is restored; None until then).
@@ -222,6 +233,34 @@ class DevOpsAgent:
 
         # Tools the model may call this session (read-only by construction).
         self.tools = get_tools()
+
+    def set_mode(self, name: str) -> str:
+        """Switch the mode gate; return the confirmation text to print.
+
+        Validates via agent.modes.normalize_mode (ValueError on unknown),
+        swaps the system slot in the history for the new mode's prompt
+        (the conversation continues under the new rules), and reports the
+        tool count that is now active.
+        """
+        mode = normalize_mode(name)
+        previous = self.mode
+        self.mode = mode
+        if self.messages and self.messages[0].get("role") == "system":
+            self.messages[0] = {"role": "system", "content": mode_prompt(mode)}
+        else:
+            self.messages.insert(
+                0, {"role": "system", "content": mode_prompt(mode)}
+            )
+        active = len(tools_for_mode(mode, self.tools))
+        if mode == previous:
+            return (
+                f"Already in {mode} mode. Available: /mode <name> — "
+                f"{', '.join(sorted(MODES))}."
+            )
+        return (
+            f"Switched to {mode} mode: {MODES[mode]['summary']} "
+            f"{active} tools active."
+        )
 
     def ask(self, user_message: str, stream: bool = False) -> str:
         """Send one user message; run the tool-use loop; return the final answer.
@@ -362,7 +401,7 @@ class DevOpsAgent:
         """
         close_conversation()
         self._linked_investigation = None
-        self.messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+        self.messages = [{"role": "system", "content": mode_prompt(self.mode)}]
         return ("New conversation — history cleared."
                 + (" The active investigation is untouched."
                    if status_text() is not None else ""))
@@ -383,8 +422,11 @@ class DevOpsAgent:
             raise ValueError(self.model_error)
         for _ in range(MAX_TOOL_ITERATIONS):
             request: dict = {"model": self.model, "messages": self.messages}
-            if self.tools:
-                request["tools"] = [tool.schema() for tool in self.tools]
+            # Modes gate the surface: the active mode decides which tool
+            # schemas the model may see this turn (devops = all of them).
+            active_tools = tools_for_mode(self.mode, self.tools)
+            if active_tools:
+                request["tools"] = [tool.schema() for tool in active_tools]
 
             response = self._call_model(request, stream=stream)
             message = (
