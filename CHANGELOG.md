@@ -8,6 +8,21 @@ automatically when its `vX.Y.Z` tag is pushed (see
 
 ## [Unreleased]
 
+(none)
+
+## [0.1.8] — 2026-12-08
+
+### Changed
+- **REPL: two-line greeting replaces the startup banner.** `devopsiq`
+  now opens with "I am DevOpsAI Agent, created by DevOpsAbhii for this
+  purpose — DevOps troubleshooting and investigation." and one hint
+  line, instead of printing the model / backend / store / chats / full
+  tools list / commands / one-shot usage block. All of that moved to a
+  new `/help` command (alias `/?`); `/model` still shows model and
+  backend on demand, the `[setup]` diagnostics still print when no
+  backend is configured, and the conversation-restored notice is
+  shortened to a single line. Nothing functional was removed.
+
 ### Fixed
 - **Gateway: relay decoded response bytes.** When ModelGo answered
   gzip-compressed (SDK clients offer gzip; curl does not), the gateway
