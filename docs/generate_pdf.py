@@ -1531,11 +1531,8 @@ python3 -m venv .venv
       "act on the verdict instead of parsing markdown."),
     H2("Example session"),
     *code_text("""
-DevOps AI Agent (Phase 14 — 61 read-only tools, persistent investigations)
-Model:   glm-5.3
-Backend: https://model-gateway.example.com/v1   (the bundled proxy)
-Store:   /home/you/.devops-ai-agent/investigations
-Tools:   docker_images, docker_inspect, docker_logs, docker_ps, ...
+I am DevOpsAI Agent, created by DevOpsAbhii for this purpose — DevOps troubleshooting and investigation.
+Ask me anything (/help for commands, 'exit' to quit).
 
 You: The checkout service container keeps exiting in Docker. Investigate.
 Agent: (docker_ps -> docker_inspect -> docker_logs, tracks hypotheses, and

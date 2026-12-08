@@ -66,6 +66,8 @@ COMMAND_ALIASES = {
     "/newchat": "/newchat",
     "/new": "/newchat",
     "/approvals": "/approvals",
+    "/help": "/help",
+    "/?": "/help",
 }
 
 
@@ -106,6 +108,23 @@ def handle_command(text: str, agent: DevOpsAgent) -> str | None:
                    "would be confirmed here)")
     if canonical == "/model":
         return handle_model_command(rest, agent)
+    if canonical == "/help":
+        tool_count = len(agent.tools)
+        return (
+            "Commands:\n"
+            "  /investigate <problem>   start an investigation\n"
+            "  /investigation           status of the active one (/status)\n"
+            "  /investigations          list saved ones (/history)\n"
+            "  /report                  show the active investigation's report\n"
+            "  /endinvestigation        close the active one (/end)\n"
+            "  /conversations           list saved conversations\n"
+            "  /newchat                 start a fresh conversation (/new)\n"
+            "  /approvals               approval-gate audit trail\n"
+            f"  /model [<name>]          show or switch the model\n"
+            f"\nTools: {tool_count} read-only diagnostics available.\n"
+            "One-shot (for scripts): python main.py [flags] \"<problem>\"\n"
+            "Type 'exit' to quit."
+        )
     return (f"unknown command: {cmd}. Try /investigate <problem>, "
             "/investigation, /investigations, /report, /endinvestigation, "
             "/conversations, /newchat, /approvals, /model")
@@ -319,8 +338,6 @@ def main() -> int:
         return answer in ("y", "yes")
 
     approval.set_asker(_ask_human)
-    print("[setup] Mutating-action approval gate: armed (default-deny; "
-          "/approvals to view).")
 
     if agent.client is None:
         # Model-less mode: the REPL still starts — record commands (slash
@@ -330,20 +347,9 @@ def main() -> int:
               "questions need a backend (deploy proxy/ or set MODELGO_API_KEY).",
               file=sys.stderr)
 
-    tool_names = ", ".join(sorted(tool.name for tool in agent.tools)) or "none"
-
-    print("DevOps AI Agent (Phase 14 — 61 read-only tools, persistent investigations)")
-    print(f"Model:   {agent.model}")
-    print(f"Backend: {agent.base_url}")
-    print(f"Store:   {agent.store_dir or '(persistence off)'}")
-    print(f"Chats:   {agent.chat_dir or '(conversation persistence off)'}")
-    print(f"Tools:   {tool_names}")
-    print("Commands: /investigate <problem>, /investigation, /investigations, "
-          "/report, /endinvestigation, /conversations, /newchat, /approvals, "
-          "/model [<name>]")
-    print("One-shot: python main.py [--json] [--resume] [--out report.json] "
-          "[--store-dir DIR] [--model NAME] \"<problem>\"")
-    print("Type 'exit' to quit.")
+    print("I am DevOpsAI Agent, created by DevOpsAbhii for this purpose — "
+          "DevOps troubleshooting and investigation.")
+    print("Ask me anything (/help for commands, 'exit' to quit).")
     print()
 
     # Phase 7/11: pick up the newest conversation (and its linked

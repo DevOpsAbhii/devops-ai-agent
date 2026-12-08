@@ -327,8 +327,8 @@ class DevOpsAgent:
         messages, investigation_file = loaded
         self.messages = prune_messages(messages)
         self._linked_investigation = investigation_file
-        notice = ("Conversation restored — continue where you left off "
-                  "(/conversations to list, /newchat to start fresh).")
+        notice = ("Conversation restored (/conversations to list, "
+                  "/newchat to start fresh).")
         if investigation_file:
             resumed = resume_investigation_file(investigation_file)
             if resumed:

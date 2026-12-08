@@ -629,29 +629,12 @@ after the full response. One-shot mode keeps the buffered behavior so
 pipelines get clean stdout; the tool-use loop, history, and persistence
 are identical in both modes.
 
-Example session:
+Example session (startup is now a two-line greeting — model, backend,
+tools and commands are available via `/help` and `/model`):
 
 ```
-DevOps AI Agent (Phase 15 — 61 read-only tools, persistent investigations)
-Model:   glm-5.3
-Backend: https://model-gateway.example.com/v1  (the bundled proxy — holds the ModelGo key)
-Store:   /home/you/.devops-ai-agent/investigations
-Chats:   /home/you/.devops-ai-agent/conversations
-Tools:   ansible_inventory, ansible_playbook_tasks, aws_identity,
-         az_account, az_groups, docker_disk_usage, docker_images,
-         docker_inspect, docker_logs, docker_networks, docker_ps,
-         docker_stats, docker_volumes, gcloud_identity, gh_prs,
-         gh_run_view, gh_runs, gh_workflows, git_diff, git_log,
-         git_repo_status, grafana_health, investigation_begin,
-         investigation_conclude, investigation_record, k8s_contexts,
-         k8s_deployment_status, k8s_events, k8s_hpa, k8s_nodes,
-         k8s_pod_logs, k8s_pod_status, k8s_pods, k8s_pvc, k8s_services,
-         k8s_top_nodes, k8s_top_pods, loki_query, prom_query,
-         sys_open_ports, sys_service_logs, sys_service_status,
-         sys_top_processes, system_info, tf_plan, tf_show, tf_state_list
-Commands: /investigate <problem>, /investigation, /investigations, /report, /endinvestigation, /conversations, /newchat, /model [<name>]
-One-shot: python main.py [--json] [--resume] [--out report.json] [--store-dir DIR] [--model NAME] "<problem>"
-Type 'exit' to quit.
+I am DevOpsAI Agent, created by DevOpsAbhii for this purpose — DevOps troubleshooting and investigation.
+Ask me anything (/help for commands, 'exit' to quit).
 
 You: The checkout service container keeps exiting in Docker. Investigate.
 Agent: (docker_ps → docker_inspect → docker_logs, tracks hypotheses, and

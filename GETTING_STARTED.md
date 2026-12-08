@@ -84,14 +84,11 @@ Start the interactive chat:
 devopsiq
 ```
 
-You'll see a banner like this, then a `You:` prompt:
+You'll see a short greeting, then a `You:` prompt:
 
 ```
-DevOps AI Agent (Phase 15 — 61 read-only tools, persistent investigations)
-Model:   glm-5.3
-Backend: https://<the hosted gateway>/v1
-Store:   /home/you/.devops-ai-agent/investigations
-Type 'exit' to quit.
+I am DevOpsAI Agent, created by DevOpsAbhii for this purpose — DevOps troubleshooting and investigation.
+Ask me anything (/help for commands, 'exit' to quit).
 ```
 
 Now ask something real about **your** machine. Safe first questions that
