@@ -10,6 +10,28 @@ automatically when its `vX.Y.Z` tag is pushed (see
 
 (none)
 
+## [0.3.1] — 2026-12-11
+
+### Added
+- **Thinking indicator: no more dead silence while the agent works.**
+  Both front ends now show live feedback in the gap between sending a
+  message and the first output — model first-token latency, tool runs,
+  and reasoning over results included. Web UI: a "Thinking" bubble with
+  animated dots appears the moment Send is hit, hides when text streams
+  or a tool pill shows, returns while the model digests tool results and
+  after an approval is answered. Terminal: a braille spinner fills the
+  `Agent: ` line (`Agent: ⠹ thinking…`), swapping to the running tool's
+  name (`⠦ docker_ps…`) — the label repaints on tool start so fast tools
+  still show; the spinner hands the line back untouched on the first
+  streamed token, pauses for the Phase 14 approval gate (the
+  `Approve? [y/N]` prompt is never garbled) and keeps ticking through
+  model retries. Interactive one-shot runs show the same spinner on
+  stderr so piped stdout stays machine-clean for scripts. Everything is
+  TTY-gated: pipes, tests and CI keep byte-identical output (276 tests
+  unchanged). Built entirely on the seams the web UI already bridges
+  (`agent.agent._emit`, `agent.agent.execute_tool`) — the agent core is
+  untouched.
+
 ## [0.3.0] — 2026-12-08
 
 ### Added
