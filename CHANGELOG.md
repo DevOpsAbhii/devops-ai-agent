@@ -8,6 +8,10 @@ automatically when its `vX.Y.Z` tag is pushed (see
 
 ## [Unreleased]
 
+(none)
+
+## [0.3.3] — 2026-12-11
+
 ### Added
 - **`/general` mode: a third gate, for everything else.** Alongside
   `/devops` (infrastructure investigation, all tools) and `/system`
