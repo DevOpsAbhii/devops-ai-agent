@@ -10,6 +10,38 @@ automatically when its `vX.Y.Z` tag is pushed (see
 
 (none)
 
+## [0.3.2] — 2026-12-11
+
+### Fixed
+- **Web UI answers no longer render as one glued wall of text.** The
+  markdown renderer existed but was never called — streamed text went
+  straight into a text node, so `##` headings, `**bold**` and backticks
+  displayed literally and tool narrations ("✓ system_infoWe're on a
+  Linux…") fused with the next sentence. The renderer is now wired into
+  the streaming path (accumulated text, re-rendered per delta, in a
+  dedicated content layer so tool pills and approval cards are
+  untouched), and it recovers line structure even from a single-line
+  answer: headings, bullets, numbered items and fenced code start on
+  their own lines, shell commands inside fences split at `#` comments
+  and colons, tool narrations break free of the sentence glued to the
+  tool name, and long prose re-flows one sentence per line. A paragraph
+  break is inserted between tool calls so segments stop fusing.
+
+### Changed
+- **Web UI redesigned: messenger-style chat over a glass theme.** Rows
+  are messenger-like — user questions on the right with a "you" avatar,
+  agent answers on the left with an "ai" avatar, bubble tails and a
+  pop-in animation; system notices ("new conversation") become centered
+  chips. The whole chrome is glassmorphism: an aurora backdrop of
+  blurred teal/indigo/cyan orbs behind a frosted header, composer and
+  investigation panel (backdrop blur + saturate), translucent bubbles
+  with rim highlights and soft elevation, teal-to-indigo gradient
+  accents, a composer that glows on focus, and full-width layout (the
+  860px column cap is gone; bubbles cap at 76% for readability).
+  Responsive under 820px. Verified with headless-Chrome screenshots of
+  a replayed exchange (tools + markdown wall + /report); the 276-test
+  suite is unchanged.
+
 ## [0.3.1] — 2026-12-11
 
 ### Added
