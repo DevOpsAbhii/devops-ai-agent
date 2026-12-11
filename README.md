@@ -53,7 +53,9 @@ AutoGen, CrewAI, or MCP.
 
 > **New here?** Start with [GETTING_STARTED.md](GETTING_STARTED.md) —
 > from install to your first AI-run investigation in five minutes,
-> no API key needed. (Prefer PDF? The
+> no API key needed. Prefer pictures? [USAGE_GUIDE.md](USAGE_GUIDE.md)
+> covers install, all three gates (`/devops` `/system` `/general`) and
+> every command **with screenshots**. (Prefer PDF? The
 > [Install & run guide](DevOps_User_Guide.pdf) covers the same ground.)
 
 > **Want to use this in your own project?** See [INTEGRATION.md](INTEGRATION.md)
@@ -191,6 +193,7 @@ Module map:
 | `webui/`                   | Browser UI as a separate build: chat, tool pills, investigation panel — drives the untouched agent (Phase 16) |
 | `docs/generate_pdf.py`      | Builds the project documentation PDF from live source |
 | `docs/generate_release_guide.py` | Builds the release & update playbook PDF |
+| `docs/screenshots/`         | Real product screenshots used by USAGE_GUIDE.md |
 
 ### The tool-use loop
 
@@ -826,6 +829,13 @@ handled locally and never reach the model.
   One-shot: `--mode system`. Also in this drop: the identity guard — the
   agent refuses model-identity questions, deterministically, before they
   reach the model.
+- **General gate. ✅ Done (0.3.3).** `/general` — a third mode for
+  everything else: ordinary questions, explanations, writing, coding
+  help. It sends ZERO tool schemas (empty prefix list in the mode
+  registry), so nothing asked in this mode can touch the host, and the
+  prompt carries the same non-negotiable rules asserted in every mode
+  (evidence before claims, identity/model confidentiality, read-only
+  guarantee). One-shot: `--mode general`.
 - **Later — deeper cloud/observability reads** (storage, LBs, databases;
   New Relic dashboards/entities, Prometheus range queries) behind the
   same patterns; first real mutating tools behind the Phase 14 gate when

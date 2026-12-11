@@ -85,7 +85,8 @@ workstation. The tools execute locally.
 | `--store-dir DIR` | Where investigation records auto-save for this run (env: `AGENT_STORE_DIR`; default `~/.devops-ai-agent/investigations/`) |
 | `--resume` | Restore the newest conversation (messages replay into the model's context, and its linked investigation record loads back); with no open conversation, falls back to the newest in-progress record |
 | `--model NAME` | Override the model for this run (highest model precedence; then `~/.devops-ai-agent/config.json`, then `MODELGO_MODEL`, then the built-in default) |
-| Slash commands | Work one-shot too: `python main.py /report`, `/investigations`, `/conversations`, `/model`, … |
+| `--mode NAME` | Domain for this run: `devops` (default — all tools, formal investigations), `system` (Windows + Linux host diagnostics only), `general` (no tools at all — ordinary questions; zero tool schemas are sent, so nothing can touch the host) |
+| Slash commands | Work one-shot too: `python main.py /report`, `/investigations`, `/conversations`, `/model`, `/devops`, `/system`, `/general`, … |
 | Retries | Transient model-call failures (timeouts, connection errors, 429s honoring `Retry-After`, 5xx) retry up to 3× with exponential backoff 2s→4s→8s + jitter before surfacing; client 4xx (a rejected key, most notably) fail immediately. Budget for ~15s of retry delay in your subprocess `timeout=` |
 
 The JSON shape is `render_report_json()` in `agent/investigation.py` —

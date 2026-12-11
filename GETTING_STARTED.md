@@ -139,6 +139,7 @@ devopsiq "why is my docker container checkout exiting repeatedly?"
 | `--out report.json` | Also writes that JSON to an exact path |
 | `--resume` | Continues the newest saved conversation |
 | `--model NAME` | Uses a different model for this run |
+| `--mode NAME` | Picks the domain for this run: `devops` (default), `system`, or `general` |
 
 Exit code `0` = completed, `1` = setup/API error — safe to script around:
 
@@ -162,6 +163,19 @@ Type these inside the chat (they never reach the model):
 | `/conversations` / `/newchat` | List / clear saved chats |
 | `/model [<name>]` | Show or change the model (e.g. `/model glm-5.3-flash`) |
 | `/approvals` | Show the mutating-action approval audit (nothing ships yet) |
+
+**Mode gates** — one of three domains is active at any time; switching is
+instant and your conversation carries over:
+
+| Gate | When to use | Tools |
+| --- | --- | --- |
+| `/devops` (default) | Infrastructure & application problems — Kubernetes, Docker, Terraform, CI/CD, cloud, monitoring | All of them |
+| `/system` | Windows + Linux host administration — services, processes, disks, logs, drivers | Host diagnostics only |
+| `/general` | Everything else — ordinary questions, explanations, writing, coding help | **None** (pure conversation) |
+
+`/mode` shows the current gate and lists all three. In `/general` the model
+receives zero tool schemas, so nothing you ask there can touch your machine —
+it is the safest gate for everyday questions.
 
 ---
 

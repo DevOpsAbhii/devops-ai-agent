@@ -2,7 +2,7 @@
 
 A separate build that adds a **chat UI in your browser** to devopsiq,
 without changing a line of the CLI or the `devopsiq` package. Same agent,
-same 61 read-only tools running on **your** machine, same hosted gateway —
+the same read-only tools running on **your** machine, same hosted gateway —
 zero API key configuration, like the CLI.
 
 ```
@@ -13,10 +13,23 @@ Browser ──► devopsiq-web (localhost:8642) ──► the untouched devopsiq
 ```
 
 What the UI adds over the terminal: streaming replies as the model writes,
-live tool-activity pills (`⚙ k8s_pod_logs …`), the Phase 14 human-approval
-gate as **Approve/Deny buttons** (default-deny everywhere else still
-holds), and a live investigation panel — hypotheses with verdict chips,
-evidence, root cause — while the agent works.
+a **thinking indicator** that fills the silent gaps (animated dots while
+the model works, the running tool's name during tool calls), **markdown
+rendered line by line** — headings, lists, fenced code panels, one
+sentence per line, even when the backend delivers an answer as a single
+wall of text — a **messenger-style layout** (your questions right, agent
+answers left) over a **glassmorphism theme**, live tool-activity pills
+(`✓ k8s_pod_logs`), the Phase 14 human-approval gate as **Approve/Deny
+buttons** (default-deny everywhere else still holds), and a live
+investigation panel — hypotheses with verdict chips, evidence, root
+cause — while the agent works.
+
+**Mode gates work in the chat box too**: type `/devops`, `/system` or
+`/general` (or `/mode`) to switch the agent's domain — same commands, same
+effect as the CLI. `/general` answers ordinary questions with zero tool
+schemas, so nothing asked there can touch your machine. Note the web UI
+serves one shared agent, so the active mode applies to every tab pointed
+at this server until switched.
 
 ## Run it
 

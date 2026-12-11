@@ -308,12 +308,16 @@ You: exit
         ["/devops", "Switch to DevOps investigation mode (default)"],
         ["/system", "Switch to Windows + Linux host administration — "
          "services, processes, disks, ports, event logs"],
+        ["/general", "Switch to general mode — everything else: ordinary "
+         "questions, explanations, writing, coding help. No tools at "
+         "all: nothing asked in this mode can touch your machine"],
         ["/mode [<name>]", "Show the modes, or switch between them"],
     ], [4.9 * cm, 11.6 * cm], mono_cols=(0,)),
     H2("4.2 One-shot (cron / CI / scripts)"),
     *code_text("""
 devopsiq "why is api-5d6f crash-looping?"            # investigate, print, exit
 devopsiq --mode system "is the disk about to fill?"  # host-admin domain
+devopsiq --mode general "explain what a reverse proxy does"  # no tools, any question
 devopsiq --json "why is api-5d6f crash-looping?"     # structured JSON report
 devopsiq --resume --json "any update?"               # continue a prior run
 devopsiq --store-dir /tmp/runs --out report.json "…" # pipeline paths

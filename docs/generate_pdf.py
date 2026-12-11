@@ -1635,6 +1635,22 @@ story += [
                      "memory for identical actions, /approvals audit + "
                      "JSONL trail. No mutating tool exists yet; none can "
                      "now bypass the gate."],
+        ["Modes (0.2.0 / 0.3.0)", "Domain gates (done): /devops (default — "
+                     "all tools, the formal investigation loop) and "
+                     "/system — Windows + Linux host administration with "
+                     "ONLY the host tools offered (sys_* / win_* / "
+                     "system_info). A mode swaps both the system prompt "
+                     "and the tool schemas sent per call; /mode lists and "
+                     "switches. One-shot: --mode system."],
+        ["General gate (0.3.3)", "Third mode (done): /general — everything "
+                     "else: ordinary questions, explanations, writing, "
+                     "coding help. It sends ZERO tool schemas (an empty "
+                     "prefix list in agent/modes.py), so nothing asked in "
+                     "this mode can touch the host, and the prompt carries "
+                     "the same non-negotiable rules asserted in every mode "
+                     "by tests (evidence before claims, identity/model "
+                     "confidentiality, read-only guarantee). One-shot: "
+                     "--mode general."],
         ["Later", "Deeper cloud/observability reads (storage, LBs, "
                   "databases; New Relic dashboards/entities, Prometheus "
                   "range queries) behind the same patterns; first real "
