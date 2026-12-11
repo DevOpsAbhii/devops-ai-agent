@@ -32,6 +32,7 @@ Type `exit` (or `quit`, or Ctrl-D / Ctrl-C) to leave the REPL.
 
 import json
 import sys
+import threading
 from pathlib import Path
 from typing import NamedTuple
 
@@ -45,6 +46,7 @@ from openai import (
     RateLimitError,
 )
 
+import agent.agent as agent_module
 from agent.agent import DevOpsAgent
 from agent.config import config_path, save_user_config
 from agent.modes import mode_list_text, tools_for_mode
@@ -283,14 +285,24 @@ def run_one_shot(
         print(handle_command(task, agent))
         return 0
 
+    # Interactive one-shot runs get the same live feedback as the REPL;
+    # piped/captured runs (scripts, CI, tests) stay silent and byte-identical.
+    spinner = Spinner(sys.stderr, enabled=sys.stderr.isatty())
+    if spinner.enabled:
+        _wire_spinner(spinner)
+
+    spinner.begin()
     try:
         reply = agent.ask(task)
     except ValueError as exc:
+        spinner.finish()
         print(f"[input] {exc}", file=sys.stderr)
         return 1
     except Exception as exc:  # noqa: BLE001 — same top-level safety net as the REPL
+        spinner.finish()
         print(f"[error] {describe_error(exc)}", file=sys.stderr)
         return 1
+    spinner.finish()
 
     if as_json or out is not None:
         report = agent.investigation_report_json()
@@ -314,6 +326,182 @@ def run_one_shot(
             return 0
     print(reply)
     return 0
+
+
+class Spinner:
+    """Terminal "thinking" indicator for the agent's silent gaps.
+
+    Between pressing Enter and the first streamed token — and again while a
+    tool runs or the model reasons over its results — the terminal used to
+    show nothing at all. This fills those gaps in place: a braille spinner
+    plus a label ("thinking…", or the running tool's name) rewrites the
+    current line every tick, then hands the line back untouched the instant
+    real text arrives through the _emit seam, so the streamed answer takes
+    over exactly as before. The approval gate pauses it while the human is
+    asked, and tool runs swap the label so a silent 30-second kubectl call
+    is never mistaken for a hang.
+
+    Disabled entirely when the output stream is not a TTY (pipes, tests,
+    CI) — those keep the old, silent, machine-clean behavior byte for byte.
+    """
+
+    FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+    TICK = 0.1
+
+    def __init__(self, out, enabled: bool) -> None:
+        self._out = out
+        self.enabled = enabled
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._running = False
+        self._label = "thinking…"
+        self._prompt = ""       # text already on this line before the spinner
+        self._own_line = False  # True once we moved below streamed text
+        self._text_seen = False
+        self._resumable = False
+        self._width = 0
+        self._frame = 0
+
+    # -- lifecycle (REPL / one-shot threads) --------------------------------
+    def begin(self, prompt: str = "") -> None:
+        """Start of an exchange: spin where the prompt left off."""
+        self._label = "thinking…"
+        self._text_seen = False
+        self._own_line = False
+        self._resumable = False
+        if not self.enabled:
+            if prompt:
+                self._out.write(prompt)  # exact old behavior when disabled
+                self._out.flush()
+            return
+        self._prompt = prompt
+        self._width = len(prompt)
+        self._start()
+
+    def finish(self) -> None:
+        """End of an exchange: stop ticking and clean our line if we own it."""
+        if self._halt():
+            self._erase()
+
+    def pause(self) -> None:
+        """Temporarily stop (the approval gate); resume() undoes this."""
+        self._resumable = self._halt()
+        if self._resumable:
+            self._erase()
+
+    def resume(self) -> None:
+        """Undo pause(): spin again on a fresh line below the Q&A."""
+        if self.enabled and self._resumable:
+            self._resumable = False
+            self._own_line = True  # our old line was erased
+            self._prompt = ""
+            self._width = 0
+            self._start()
+
+    # -- event seams (called synchronously from the agent's thread) ---------
+    def on_tool_start(self, name: str) -> None:
+        with self._lock:
+            self._label = f"{name}…"
+            if self.enabled and self._text_seen and not self._own_line:
+                # Text is mid-line; move below it — never overwrite it.
+                self._out.write("\n")
+                self._out.flush()
+                self._own_line = True
+                self._prompt = ""
+                self._width = 0
+            if self.enabled and self._running:
+                self._paint()  # now: fast tools would outrun the next tick
+        if self.enabled and not self._running:
+            self._start()
+
+    def on_tool_end(self, name: str) -> None:
+        with self._lock:
+            self._label = "thinking…"
+            if self.enabled and self._running:
+                self._paint()
+
+    def on_text(self) -> None:
+        """Real output is about to print: give the line back untouched."""
+        if self._halt():
+            self._erase()
+            if not self._own_line and self._prompt:
+                with self._lock:
+                    self._out.write(self._prompt)
+                    self._out.flush()
+        self._text_seen = True
+
+    # -- internals -----------------------------------------------------------
+    def _start(self) -> None:
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._tick, daemon=True)
+        self._running = True
+        self._thread.start()
+
+    def _halt(self) -> bool:
+        was_running = self._running
+        if was_running:
+            self._stop.set()
+            if self._thread is not None:
+                self._thread.join(timeout=self.TICK * 3)
+            self._thread = None
+            self._running = False
+        return was_running
+
+    def _erase(self) -> None:
+        with self._lock:
+            self._out.write("\r" + " " * self._width + "\r")
+            self._out.flush()
+
+    def _tick(self) -> None:
+        while True:
+            with self._lock:
+                if self._stop.is_set():
+                    return
+                self._paint()
+            self._stop.wait(self.TICK)
+            self._frame += 1
+
+    def _paint(self) -> None:
+        """One spinner frame written in place (caller holds _lock)."""
+        try:
+            line = (self._prompt + self.FRAMES[self._frame % len(self.FRAMES)]
+                    + " " + self._label)
+            self._width = max(self._width, len(line))
+            self._out.write("\r" + line.ljust(self._width))
+            self._out.flush()
+        except UnicodeEncodeError:
+            self.enabled = False  # terminal cannot render braille
+            self._stop.set()
+
+
+def _wire_spinner(spinner: "Spinner") -> None:
+    """Patch the agent's existing seams so the spinner mirrors reality.
+
+    The same seams the web UI bridges (webui/server.py): _emit — the
+    streaming-print seam — hands the line back the moment real text flows,
+    and execute_tool — the single tool chokepoint — swaps the label to the
+    running tool's name so silent tool runs are visible. No-op otherwise:
+    the bridges only exist while the spinner does.
+    """
+    original_emit = agent_module._emit
+
+    def emit_bridge(text: str) -> None:
+        spinner.on_text()
+        original_emit(text)
+
+    agent_module._emit = emit_bridge
+
+    original_execute = agent_module.execute_tool
+
+    def execute_bridge(name: str, arguments: str) -> str:
+        spinner.on_tool_start(name)
+        try:
+            return original_execute(name, arguments)
+        finally:
+            spinner.on_tool_end(name)
+
+    agent_module.execute_tool = execute_bridge
 
 
 def describe_error(exc: Exception) -> str:
@@ -371,12 +559,22 @@ def main() -> int:
     # Phase 14: the REPL can ask the human at the terminal to approve a
     # mutating tool call (none exist yet — this is the gate they will use).
     def _ask_human(prompt: str) -> bool:
-        print(f"\n[approval needed] {prompt}")
+        spinner.pause()  # clear the spinner so the prompt is not garbled
         try:
-            answer = input("Approve? [y/N] ").strip().lower()
-        except (EOFError, KeyboardInterrupt):
-            return False
-        return answer in ("y", "yes")
+            print(f"\n[approval needed] {prompt}")
+            try:
+                answer = input("Approve? [y/N] ").strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                return False
+            return answer in ("y", "yes")
+        finally:
+            spinner.resume()  # agent keeps working — show it again
+
+    # The thinking indicator: same seams the web UI bridges, wired for the
+    # terminal. Off entirely when stdout is not a TTY (pipes, tests).
+    spinner = Spinner(sys.stdout, enabled=sys.stdout.isatty())
+    if spinner.enabled:
+        _wire_spinner(spinner)
 
     approval.set_asker(_ask_human)
 
@@ -423,15 +621,19 @@ def main() -> int:
 
         try:
             # The REPL streams: the answer appears as the model writes it.
-            print("Agent: ", end="", flush=True)
+            # Until the first token lands (and while tools run), the spinner
+            # fills the silence on this same line.
+            spinner.begin("Agent: ")
             reply = agent.ask(text, stream=True)
         except ValueError as exc:
+            spinner.finish()
             print(f"\n[input] {exc}")
             continue
         except Exception as exc:  # noqa: BLE001 — top-level safety net
+            spinner.finish()
             print(f"\n[error] {describe_error(exc)}")
             continue
-
+        spinner.finish()  # no-op once the streamed answer took over the line
         print("\n")
 
 

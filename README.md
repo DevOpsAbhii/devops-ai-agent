@@ -638,9 +638,14 @@ directory degrades to a note, never an error.
 
 **Streaming (Phase 12):** in the REPL the answer is printed as the model
 writes it (`Agent: ` followed by live text), instead of appearing only
-after the full response. One-shot mode keeps the buffered behavior so
-pipelines get clean stdout; the tool-use loop, history, and persistence
-are identical in both modes.
+after the full response. While the model is thinking — and while tools run —
+a braille spinner fills the silence on the same line (`Agent: ⠹ thinking…`,
+swapping to the tool's name during tool calls) and hands the line back the
+moment real text arrives. One-shot mode keeps the buffered behavior so
+pipelines get clean stdout (an interactive one-shot shows the same spinner
+on stderr); the tool-use loop, history, and persistence are identical in
+both modes. Both indicators are disabled entirely when the output stream is
+not a TTY, so piped and scripted runs are byte-identical to before.
 
 Example session (startup is now a two-line greeting — model, backend,
 tools and commands are available via `/help` and `/model`):

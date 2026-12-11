@@ -68,6 +68,18 @@
   button.act.ok:hover { border-color: var(--ok); color: var(--ok); }
   button.act.no:hover { border-color: var(--danger); color: var(--danger); }
   .err { color: var(--danger); }
+  .bubble.think { padding: 8px 14px; color: var(--dim); }
+  .think .dots { display: inline-flex; gap: 4px; margin-left: 8px; }
+  .think .dot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+    animation: think 1.1s ease-in-out infinite;
+  }
+  .think .dot:nth-child(2) { animation-delay: .18s; }
+  .think .dot:nth-child(3) { animation-delay: .36s; }
+  @keyframes think {
+    0%, 100% { opacity: .2; transform: translateY(0); }
+    50%      { opacity: 1;  transform: translateY(-3px); }
+  }
   #inputrow {
     display: flex; gap: 10px; padding: 12px 22px 16px;
     border-top: 1px solid var(--line); background: var(--panel);
@@ -160,6 +172,20 @@ function newText() {
   m.appendChild(bubbleEl);
   return pre;
 }
+let thinkEl = null;
+function showThinking() {
+  if (thinkEl) return;
+  const m = addMsg("Agent", "assistant");
+  const b = document.createElement("div");
+  b.className = "bubble think";
+  b.innerHTML = 'Thinking<span class="dots">' +
+    '<span class="dot"></span><span class="dot"></span><span class="dot"></span></span>';
+  m.appendChild(b);
+  thinkEl = m;
+}
+function hideThinking() {
+  if (thinkEl) { thinkEl.remove(); thinkEl = null; }
+}
 function pill(name, done) {
   if (!toolsEl) {
     toolsEl = document.createElement("div");
@@ -200,6 +226,7 @@ async function sendMsg() {
   if (!text || awaiting) return;
   awaiting = true; send.disabled = true;
   addMsg("You", "user").innerHTML += `<div class="bubble">${esc(text)}</div>`;
+  showThinking();
   input.value = "";
   let first = true;
   try {
@@ -219,17 +246,21 @@ async function sendMsg() {
         if (!line.trim()) continue;
         let ev; try { ev = JSON.parse(line); } catch { continue; }
         if (ev.type === "delta") {
+          hideThinking();
           if (first) { newText(); first = false; }
           bubbleEl.firstChild.textContent += ev.text;
           log.scrollTop = log.scrollHeight;
         } else if (ev.type === "tool_start") {
+          hideThinking();
           if (first) { newText(); first = false; }
           pill(ev.name, false);
         } else if (ev.type === "tool_end") {
           const p = toolsEl && [...toolsEl.children].reverse()
             .find(x => x.dataset.name === ev.name && !x.classList.contains("done"));
           if (p) { p.classList.add("done"); p.textContent = "✓ " + ev.name; }
+          showThinking();  // agent is reasoning over the result now
         } else if (ev.type === "approval") {
+          hideThinking();
           if (first) { newText(); first = false; }
           const card = document.createElement("div");
           card.className = "approval";
@@ -245,23 +276,28 @@ async function sendMsg() {
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ id: ev.id, ok }) });
             card.innerHTML = ok ? "<b>Approved.</b>" : "<b>Denied (tool refused).</b>";
+            showThinking();  // agent resumes working after the gate
           };
           yes.onclick = () => decide(true);
           no.onclick = () => decide(false);
         } else if (ev.type === "error") {
+          hideThinking();
           const m = addMsg("Error", "assistant");
           m.innerHTML += `<div class="bubble err">${esc(ev.message)}</div>`;
         } else if (ev.type === "answer") {
           refreshPanel();
         } else if (ev.type === "done") {
+          hideThinking();
           refreshPanel();
         }
       }
     }
   } catch (e) {
+    hideThinking();
     const m = addMsg("Error", "assistant");
     m.innerHTML += `<div class="bubble err">${esc(String(e))}</div>`;
   }
+  hideThinking();
   awaiting = false; send.disabled = false; input.focus();
 }
 send.onclick = sendMsg;
@@ -271,6 +307,7 @@ document.getElementById("newchat").onclick = async () => {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ cmd: "/newchat" }) });
   log.innerHTML = "";
+  thinkEl = null;
   addMsg("System", "assistant").innerHTML +=
     `<div class="bubble">New conversation — history cleared.</div>`;
   refreshPanel();
