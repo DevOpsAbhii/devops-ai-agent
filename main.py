@@ -74,6 +74,7 @@ COMMAND_ALIASES = {
     "/?": "/help",
     "/devops": "/devops",
     "/system": "/system",
+    "/general": "/general",
     "/mode": "/mode",
     "/modes": "/mode",
 }
@@ -116,7 +117,7 @@ def handle_command(text: str, agent: DevOpsAgent) -> str | None:
                    "would be confirmed here)")
     if canonical == "/model":
         return handle_model_command(rest, agent)
-    if canonical in ("/devops", "/system"):
+    if canonical in ("/devops", "/system", "/general"):
         return agent.set_mode(canonical.lstrip("/"))
     if canonical == "/mode":
         if rest.strip():
@@ -145,6 +146,7 @@ def handle_command(text: str, agent: DevOpsAgent) -> str | None:
             "Modes:\n"
             "  /devops                  infrastructure investigation mode (default)\n"
             "  /system                  Windows + Linux host administration\n"
+            "  /general                 general questions — everything else\n"
             "  /mode [<name>]           show modes, or switch\n"
             f"\nTools: {tool_count} read-only diagnostics registered "
             f"({len(tools_for_mode(agent.mode, agent.tools))} active in "

@@ -89,11 +89,14 @@ Today the agent:
   a structured report. The tracked state lives in the application, so
   `/investigation` and `/report` show it directly.
 - runs **domain modes** (`agent/modes.py`): `/devops` (default — everything
-  above) and `/system` for Windows + Linux host administration (services,
-  processes, memory, disks, ports, event logs, OS facts). A mode swaps the
-  system prompt AND the tools offered — `/system` never shows the model
-  Kubernetes/CI/cloud schemas, which also cuts tokens per call. `--mode
-  system` does the same for one-shot runs.
+  above), `/system` for Windows + Linux host administration (services,
+  processes, memory, disks, ports, event logs, OS facts), and `/general`
+  for everything else — ordinary questions, explanations, writing and
+  coding help with NO tools at all. A mode swaps the system prompt AND
+  the tools offered — `/system` never shows the model Kubernetes/CI/cloud
+  schemas, which also cuts tokens per call, and `/general` sends zero
+  schemas so nothing can reach your machines. `--mode system` /
+  `--mode general` do the same for one-shot runs.
 
 It is **read-only by design**: every tool is a static, allowlisted command
 template — the model can never pass arbitrary command text, can never select
@@ -144,7 +147,7 @@ Module map:
 | `main.py`                   | REPL loop, one-shot CLI, environment loading, `/investigate` commands, error messages, model-less start |
 | `agent/agent.py`            | `DevOpsAgent` — client (`None` = model-less mode), history, `ask()`, `_complete()` loop |
 | `agent/prompts.py`          | The system prompts, split by mode (versioned/tested separately) |
-| `agent/modes.py`            | Mode registry: `/devops` vs `/system` — prompt + tool selection per domain |
+| `agent/modes.py`            | Mode registry: `/devops` vs `/system` vs `/general` — prompt + tool selection per domain |
 | `agent/identity.py`         | Identity guard: model-identity questions answered deterministically, never reaching the model |
 | `agent/investigation.py`    | First-class investigation record: hypotheses, verdicts, evidence, report renderer (pure data) |
 | `agent/store.py`            | `InvestigationStore` — one JSON file per record, atomic writes, resume/list (Phase 7) |

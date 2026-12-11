@@ -8,7 +8,22 @@ automatically when its `vX.Y.Z` tag is pushed (see
 
 ## [Unreleased]
 
-(none)
+### Added
+- **`/general` mode: a third gate, for everything else.** Alongside
+  `/devops` (infrastructure investigation, all tools) and `/system`
+  (Windows + Linux host administration, host tools only), the agent now
+  has `/general` — ordinary questions, explanations, writing and coding
+  help. It sends ZERO tool schemas (an empty prefix list in the mode
+  registry), so nothing in this mode can touch the host — the
+  everything-else gate is also the safest one. The new
+  `GENERAL_MODE_PROMPT` (agent/prompts.py) carries the same
+  non-negotiable rules the tests assert in every prompt (evidence before
+  claims, identity/model confidentiality, read-only guarantee) plus
+  general-mode specifics: never pretend to run or check anything,
+  point infrastructure questions back at `/devops` and host questions
+  at `/system`, and match the user's language and level. Works in the
+  REPL, one-shot (`--mode general`), and the web UI; `/mode` lists all
+  three gates.
 
 ## [0.3.2] — 2026-12-11
 

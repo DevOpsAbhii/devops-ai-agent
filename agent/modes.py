@@ -1,7 +1,8 @@
 """Modes: gated domains for the agent's surface.
 
 A mode pairs a prompt (agent/prompts.py) with a tool selection, so
-"/devops" and "/system" are genuinely different agents over the same core:
+"/devops", "/system" and "/general" are genuinely different agents over
+the same core:
 
     /devops  (default) — the original investigation agent: infrastructure
         and application problems, ALL tools (Kubernetes, Docker,
@@ -11,6 +12,9 @@ A mode pairs a prompt (agent/prompts.py) with a tool selection, so
         processes, memory, disks, ports, event logs, OS facts. Only the
         host-diagnostics tools are exposed (sys_* / win_* / system_info),
         and there is no investigation record — evidence-first Q&A.
+    /general — everything else: ordinary questions, explanations,
+        writing, coding help. NO tools at all (empty prefix list) —
+        zero schemas per call, direct answers, and no host access.
 
 The devops mode deliberately passes ALL registered tools through
 (tool_prefixes=None): today's behavior is the default, byte for byte.
@@ -21,7 +25,7 @@ Adding a mode = one MODES entry (prompt in agent/prompts.py, tool
 prefixes here) plus, if wanted, aliases in main.py's COMMAND_ALIASES.
 """
 
-from agent.prompts import SYSTEM_MODE_PROMPT, SYSTEM_PROMPT
+from agent.prompts import GENERAL_MODE_PROMPT, SYSTEM_MODE_PROMPT, SYSTEM_PROMPT
 
 DEFAULT_MODE = "devops"
 
@@ -41,6 +45,15 @@ MODES: dict[str, dict] = {
         "summary": "System administration — Windows + Linux host "
         "diagnostics: services, processes, memory, disks, ports, event "
         "logs, OS facts (host tools only).",
+    },
+    "general": {
+        "prompt": GENERAL_MODE_PROMPT,
+        # No tools at all: general questions need no host access, and an
+        # empty prefix list means zero tool schemas per call.
+        "tool_prefixes": (),
+        "summary": "General questions — everything that is not DevOps or "
+        "host administration: explanations, writing, coding help, "
+        "everyday reasoning (no tools, direct answers).",
     },
 }
 

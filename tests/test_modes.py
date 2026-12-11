@@ -1,4 +1,4 @@
-"""Offline tests for modes: the /devops and /system domain gate.
+"""Offline tests for modes: the /devops, /system and /general domain gates.
 
 Covers the registry (agent/modes.py), tool filtering, prompt selection +
 swap, the CLI commands, and the one-shot --mode flag. All offline.
@@ -18,7 +18,11 @@ from agent.modes import (
     normalize_mode,
     tools_for_mode,
 )
-from agent.prompts import SYSTEM_MODE_PROMPT, SYSTEM_PROMPT
+from agent.prompts import (
+    GENERAL_MODE_PROMPT,
+    SYSTEM_MODE_PROMPT,
+    SYSTEM_PROMPT,
+)
 from tools.registry import get_tools
 from main import parse_args, handle_command
 
@@ -30,17 +34,18 @@ class ModeRegistryTests(unittest.TestCase):
         self.assertEqual(DEFAULT_MODE, "devops")
         self.assertIn("devops", MODES)
         self.assertIn("system", MODES)
+        self.assertIn("general", MODES)
 
     def test_every_mode_has_prompt_and_tool_selection(self):
         for name, spec in MODES.items():
             with self.subTest(mode=name):
                 self.assertTrue(spec["prompt"].strip())
+                # tool_prefixes: None = pass everything through; a tuple
+                # selects by prefix — an EMPTY tuple (general mode) means
+                # no tools at all, which is a deliberate, valid choice.
                 self.assertTrue(
                     spec["tool_prefixes"] is None
-                    or (
-                        isinstance(spec["tool_prefixes"], tuple)
-                        and len(spec["tool_prefixes"]) > 0
-                    )
+                    or isinstance(spec["tool_prefixes"], tuple)
                 )
                 self.assertTrue(spec["summary"].strip())
 
@@ -48,6 +53,7 @@ class ModeRegistryTests(unittest.TestCase):
         self.assertEqual(normalize_mode(None), "devops")
         self.assertEqual(normalize_mode(""), "devops")
         self.assertEqual(normalize_mode(" SYSTEM "), "system")
+        self.assertEqual(normalize_mode("General"), "general")
         with self.assertRaises(ValueError):
             normalize_mode("networking")
 
@@ -95,6 +101,13 @@ class ToolFilteringTests(unittest.TestCase):
         stub = type("T", (), {"name": "sys_future_thing"})()
         self.assertIn(stub, tools_for_mode("system", [stub]))
 
+    def test_general_mode_offers_no_tools_at_all(self):
+        # /general is ordinary conversation: zero tools, zero schemas,
+        # no host access — and it stays that way as new tools register.
+        self.assertEqual(tools_for_mode("general", self.tools), [])
+        stub = type("T", (), {"name": "k8s_future_thing"})()
+        self.assertEqual(tools_for_mode("general", [stub]), [])
+
 
 class AgentModeTests(unittest.TestCase):
     """set_mode: prompt swap, validation, confirmation text."""
@@ -131,6 +144,15 @@ class AgentModeTests(unittest.TestCase):
         self.assertEqual(self.agent.messages[0],
                          {"role": "system", "content": SYSTEM_MODE_PROMPT})
 
+    def test_set_mode_general_swaps_prompt_and_sends_no_tools(self):
+        text = self.agent.set_mode("general")
+        self.assertEqual(self.agent.mode, "general")
+        self.assertEqual(self.agent.messages[0],
+                         {"role": "system", "content": GENERAL_MODE_PROMPT})
+        self.assertIn("0 tools active", text)
+        # and back out again — the gate is a switch, not a trap
+        self.assertIn("Switched to devops mode", self.agent.set_mode("devops"))
+
 
 class PromptContentTests(unittest.TestCase):
     """The critical shared rules must exist in EACH mode's prompt."""
@@ -142,8 +164,9 @@ class PromptContentTests(unittest.TestCase):
         "All tools are READ-ONLY",
     )
 
-    def test_shared_rules_in_both_prompts(self):
-        for prompt in (SYSTEM_PROMPT, SYSTEM_MODE_PROMPT):
+    def test_shared_rules_in_every_prompt(self):
+        for prompt in (SYSTEM_PROMPT, SYSTEM_MODE_PROMPT,
+                       GENERAL_MODE_PROMPT):
             for fragment in self._SHARED_FRAGMENTS:
                 with self.subTest(prompt=prompt[:40], fragment=fragment):
                     self.assertIn(fragment, prompt)
@@ -151,11 +174,17 @@ class PromptContentTests(unittest.TestCase):
     def test_mode_prompt_returns_the_right_prompt(self):
         self.assertEqual(mode_prompt("devops"), SYSTEM_PROMPT)
         self.assertEqual(mode_prompt("system"), SYSTEM_MODE_PROMPT)
+        self.assertEqual(mode_prompt("general"), GENERAL_MODE_PROMPT)
 
     def test_system_prompt_is_scoped_to_hosts(self):
         self.assertIn("Windows", SYSTEM_MODE_PROMPT)
         self.assertIn("Linux", SYSTEM_MODE_PROMPT)
         self.assertIn("/devops", SYSTEM_MODE_PROMPT)
+
+    def test_general_prompt_is_tool_free_and_points_at_the_gates(self):
+        self.assertIn("NO tools", GENERAL_MODE_PROMPT)
+        self.assertIn("/devops", GENERAL_MODE_PROMPT)
+        self.assertIn("/system", GENERAL_MODE_PROMPT)
 
 
 class CliTests(unittest.TestCase):
@@ -171,6 +200,9 @@ class CliTests(unittest.TestCase):
         self.assertIn("Switched to devops mode",
                       handle_command("/devops", self.agent))
         self.assertEqual(self.agent.mode, "devops")
+        self.assertIn("Switched to general mode",
+                      handle_command("/general", self.agent))
+        self.assertEqual(self.agent.mode, "general")
 
     def test_mode_command_shows_and_switches(self):
         shown = handle_command("/mode", self.agent)
