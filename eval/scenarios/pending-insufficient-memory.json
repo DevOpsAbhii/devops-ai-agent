@@ -1,0 +1,16 @@
+{
+ "name": "pending-insufficient-memory",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Pending\", \"containerStatuses\": []}}",
+  "events": "LAST SEEN  TYPE      REASON      OBJECT           MESSAGE\n2m  Warning  FailedScheduling  pod/app  0/3 nodes are available: 3 Insufficient memory."
+ },
+ "expect": {
+  "failure_mode": "Pending",
+  "root_cause_category": "insufficient-capacity",
+  "confidence_min": "high",
+  "evidence_must_cite": [
+   "pod-status",
+   "events"
+  ]
+ }
+}

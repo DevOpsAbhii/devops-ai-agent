@@ -1,0 +1,14 @@
+{
+ "name": "node-not-ready",
+ "evidence": {
+  "nodes": "$ kubectl get nodes -o json\n{\"items\": [{\"metadata\": {\"name\": \"worker-1\"}, \"status\": {\"conditions\": [{\"type\": \"Ready\", \"status\": \"False\", \"message\": \"kubelet stopped posting status\"}]}}]}"
+ },
+ "expect": {
+  "failure_mode": "NodeNotReady",
+  "root_cause_category": "node-not-ready",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "nodes"
+  ]
+ }
+}

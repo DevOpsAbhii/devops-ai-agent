@@ -1,0 +1,175 @@
+"""Alertmanager integration tests: auth, dedupe, grouping, auto-RCA.
+
+The webhook must be CLOSED by default (no secret configured → 403),
+HMAC-authenticated when configured, deduplicate repeated alerts into
+tracked groups, and start ONE background read-only investigation per
+fingerprint per cooldown — with the model call stubbed (no network).
+"""
+
+import hashlib
+import hmac
+import json
+import os
+import tempfile
+import unittest
+
+from fastapi.testclient import TestClient
+
+
+def _sign(secret: str, body: bytes) -> str:
+    return "sha256=" + hmac.new(secret.encode(), body,
+                                hashlib.sha256).hexdigest()
+
+
+def _alertmanager_payload(alertname="AppDown", instance="10.0.0.5:8080",
+                          severity="critical", fingerprint=None,
+                          description="app has been down for 5m",
+                          status="firing"):
+    labels = {"alertname": alertname, "instance": instance,
+              "severity": severity, "job": "checkout"}
+    alert = {"status": status, "labels": labels,
+             "annotations": {"description": description}}
+    if fingerprint:
+        alert["fingerprint"] = fingerprint
+    return {"version": "4", "groupKey": "g1", "alerts": [alert]}
+
+
+class AlertmanagerTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="alerts-")
+        self.old_env = {k: os.environ.pop(k, None)
+                        for k in ("ALERTMANAGER_WEBHOOK_SECRET",
+                                  "DEVOPSIQ_INCIDENTS_DIR",
+                                  "ALERTS_AUTO_COOLDOWN_S",
+                                  "SLACK_WEBHOOK_URL")}
+        os.environ["DEVOPSIQ_INCIDENTS_DIR"] = self.dir
+        import webui.webui.alertmanager as am
+        import webui.webui.server as server
+        self.am = am
+        self.server = server
+        am._ALERTS.clear()
+        am._LAST_AUTO.clear()
+        am._SECRET = ""
+        self.client = TestClient(server.app)
+        self._old_ask = server._agent.ask
+        self.auto_calls = []
+
+        def fake_ask(problem, *a, **k):
+            self.auto_calls.append(problem)
+            return "RCA summary: the pod was OOMKilled; raise the limit."
+
+        server._agent.ask = fake_ask
+        self.addCleanup(self._restore)
+
+    def _restore(self):
+        self.server._agent.ask = self._old_ask
+        for k, v in self.old_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def test_webhook_disabled_without_secret(self):
+        r = self.client.post("/api/alerts/webhook",
+                             content=b"{}", headers={"X-Signature-256": "x"})
+        self.assertEqual(r.status_code, 403)
+        self.assertIn("disabled", r.json()["error"])
+
+    def test_webhook_rejects_bad_signature(self):
+        os.environ["ALERTMANAGER_WEBHOOK_SECRET"] = "s3cret"
+        self.am._SECRET = "s3cret"
+        body = json.dumps(_alertmanager_payload()).encode()
+        r = self.client.post("/api/alerts/webhook", content=body,
+                             headers={"X-Signature-256": "sha256=deadbeef"})
+        self.assertEqual(r.status_code, 401)
+
+    def test_webhook_accepts_valid_signature_and_auto_investigates(self):
+        os.environ["ALERTMANAGER_WEBHOOK_SECRET"] = "s3cret"
+        self.am._SECRET = "s3cret"
+        payload = _alertmanager_payload()
+        body = json.dumps(payload).encode()
+        r = self.client.post("/api/alerts/webhook", content=body,
+                             headers={"X-Signature-256":
+                                      _sign("s3cret", body)})
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(data["alerts_seen"], 1)
+        self.assertEqual(len(data["auto_investigations"]), 1)
+        self.assertEqual(len(self.auto_calls), 1)
+        self.assertIn("AppDown", self.auto_calls[0])
+        self.assertIn("read-only", self.auto_calls[0])
+
+        # the incident landed in the store
+        self.am  # noqa
+        files = os.listdir(os.environ["DEVOPSIQ_INCIDENTS_DIR"])
+        self.assertTrue(any(f.startswith("incident-") for f in files))
+
+        # GET /api/alerts tracks the grouped alert
+        r = self.client.get("/api/alerts")
+        data = r.json()
+        self.assertEqual(data["firing"], 1)
+        alert = data["alerts"][0]
+        self.assertEqual(alert["alertname"], "AppDown")
+        self.assertEqual(alert["instances"], ["10.0.0.5:8080"])
+
+    def test_duplicate_alerts_dedupe_into_one_group(self):
+        os.environ["ALERTMANAGER_WEBHOOK_SECRET"] = "s3cret"
+        self.am._SECRET = "s3cret"
+        for _ in range(3):
+            body = json.dumps(
+                _alertmanager_payload(fingerprint="fp-1")).encode()
+            self.client.post("/api/alerts/webhook", content=body,
+                             headers={"X-Signature-256":
+                                      _sign("s3cret", body)})
+        data = self.client.get("/api/alerts").json()
+        self.assertEqual(data["total"], 1)          # ONE tracked alert
+        self.assertEqual(data["alerts"][0]["count"], 3)  # seen 3 times
+
+    def test_cooldown_prevents_investigation_stampede(self):
+        os.environ["ALERTMANAGER_WEBHOOK_SECRET"] = "s3cret"
+        self.am._SECRET = "s3cret"
+        body = json.dumps(
+            _alertmanager_payload(fingerprint="fp-cd")).encode()
+        headers = {"X-Signature-256": _sign("s3cret", body)}
+        r1 = self.client.post("/api/alerts/webhook", content=body,
+                              headers=headers)
+        self.assertEqual(len(r1.json()["auto_investigations"]), 1)
+        r2 = self.client.post("/api/alerts/webhook", content=body,
+                              headers=headers)
+        self.assertEqual(len(r2.json()["auto_investigations"]), 0,
+                         "cooldown must suppress the second run")
+        self.assertEqual(len(self.auto_calls), 1)
+
+    def test_warning_severity_not_auto_investigated_by_default(self):
+        os.environ["ALERTMANAGER_WEBHOOK_SECRET"] = "s3cret"
+        self.am._SECRET = "s3cret"
+        body = json.dumps(_alertmanager_payload(severity="warning",
+                                                fingerprint="fp-w")).encode()
+        r = self.client.post("/api/alerts/webhook", content=body,
+                             headers={"X-Signature-256":
+                                      _sign("s3cret", body)})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["auto_investigations"], [])
+        self.assertEqual(self.client.get("/api/alerts").json()["firing"], 1)
+
+    def test_resolved_alerts_do_not_trigger(self):
+        os.environ["ALERTMANAGER_WEBHOOK_SECRET"] = "s3cret"
+        self.am._SECRET = "s3cret"
+        body = json.dumps(_alertmanager_payload(status="resolved",
+                                                fingerprint="fp-r")).encode()
+        r = self.client.post("/api/alerts/webhook", content=body,
+                             headers={"X-Signature-256":
+                                      _sign("s3cret", body)})
+        self.assertEqual(r.json()["auto_investigations"], [])
+
+    def test_incidents_endpoint_lists_history(self):
+        from agent.incidents import save_incident
+        save_incident("manual incident for the endpoint test",
+                      diagnosis={"root_cause_category": "OOMKilled"})
+        data = self.client.get("/api/incidents").json()
+        self.assertGreaterEqual(data["total"], 1)
+        self.assertIn("incidents", data)
+
+
+if __name__ == "__main__":
+    unittest.main()

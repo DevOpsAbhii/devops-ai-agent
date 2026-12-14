@@ -1,0 +1,14 @@
+{
+ "name": "crashloop-exit1-no-logs",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Running\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 2, \"state\": {\"waiting\": {\"reason\": \"CrashLoopBackOff\"}}, \"lastState\": {\"terminated\": {\"reason\": \"Error\", \"exitCode\": 1}}}]}}"
+ },
+ "expect": {
+  "failure_mode": "CrashLoopBackOff",
+  "root_cause_category": "application-error",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "pod-status"
+  ]
+ }
+}

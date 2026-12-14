@@ -1,0 +1,14 @@
+{
+ "name": "healthy-succeeded",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Succeeded\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 0}]}}"
+ },
+ "expect": {
+  "failure_mode": "Healthy",
+  "root_cause_category": "none-detected",
+  "confidence_min": "low",
+  "evidence_must_cite": [
+   "pod-status"
+  ]
+ }
+}

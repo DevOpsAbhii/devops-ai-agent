@@ -28,6 +28,7 @@ exits; the delegates below expose resume/list/store-location to the CLI.
 import os
 import random
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from openai import (
     APIConnectionError,
@@ -37,6 +38,7 @@ from openai import (
     RateLimitError,
 )
 
+from agent.log import log_event
 from agent.chat_store import (
     chat_directory_text,
     close_conversation,
@@ -68,7 +70,9 @@ from tools import (  # noqa: F401 — side effect: each module registers its too
     kubernetes,
     monitoring,
     newrelic,
+    incident_tools,
     preflight,
+    rca_tools,
     system,
     terraform,
     trivy,
@@ -106,6 +110,12 @@ PLACEHOLDER_KEY = "your_key_here"
 
 # Safety valve: the model gets at most this many tool-use turns before we stop.
 MAX_TOOL_ITERATIONS = 10
+
+# Execution budget (objective: reliability). When set (seconds), a single
+# ask() stops starting NEW model/tool rounds after the deadline and raises
+# a clear, catchable error — cron/pipeline callers can bound worst-case
+# latency. Default: unset (unlimited), which is today's behavior.
+BUDGET_SECONDS = float(os.getenv("DEVOPSIQ_BUDGET_SECONDS", "0")) or None
 
 # Transient-failure retries for the model call itself (network blips, 429,
 # 5xx). MAX_MODEL_RETRIES attempts beyond the first, exponential backoff
@@ -262,15 +272,19 @@ class DevOpsAgent:
             f"{active} tools active."
         )
 
-    def ask(self, user_message: str, stream: bool = False) -> str:
+    def ask(self, user_message: str, stream: bool = False,
+            budget_seconds: float | None = None) -> str:
         """Send one user message; run the tool-use loop; return the final answer.
 
         The message, any tool exchanges, and the final assistant reply are all
         kept in this session's history so the model retains context across
         turns. With stream=True (the REPL), the model's text arrives via
         _emit as it is generated — the full reply is still assembled and
-        returned. Raises ValueError on empty input, or when no API key is
-        configured (model-less mode).
+        returned. budget_seconds (or DEVOPSIQ_BUDGET_SECONDS) bounds the
+        whole exchange: after the deadline no NEW model or tool round starts
+        and a RuntimeError names the cap — pipeline callers can finally bound
+        worst-case latency. Raises ValueError on empty input, or when no API
+        key is configured (model-less mode).
         """
         message = user_message.strip()
         if not message:
@@ -291,7 +305,11 @@ class DevOpsAgent:
             return canned
 
         self.messages.append({"role": "user", "content": message})
-        reply = self._complete(stream=stream)
+        reply = self._complete(
+            stream=stream,
+            deadline=(time.monotonic() + budget_seconds)
+            if budget_seconds else None,
+        )
         self.messages.append({"role": "assistant", "content": reply})
         self._autosave_conversation()
         return reply
@@ -406,21 +424,33 @@ class DevOpsAgent:
                 + (" The active investigation is untouched."
                    if status_text() is not None else ""))
 
-    def _complete(self, stream: bool = False) -> str:
+    def _complete(self, stream: bool = False,
+                  deadline: float | None = None) -> str:
         """The tool-use loop — the single chokepoint where the backend is called.
 
         Each turn sends the full history (with tool schemas attached when tools
         are available). If the reply requests tools, every requested tool is
-        executed locally, the results are appended, and the loop calls the
-        model again. Stops when the model answers in plain text, or when the
-        iteration cap is reached. With stream=True each model call's text is
-        emitted as it arrives; tool exchanges still accumulate silently.
+        executed locally — IN PARALLEL when the model batches several
+        (they are independent read-only queries; results are appended in the
+        model's original order) — and the loop calls the model again. Stops
+        when the model answers in plain text, when the iteration cap is
+        reached, or when the deadline passes (raises RuntimeError naming the
+        budget instead of silently running past it). With stream=True each
+        model call's text is emitted as it arrives; tool exchanges still
+        accumulate silently.
         """
         if self.client is None:
             # Model-less construction: the first chat attempt is where the
             # missing key finally surfaces, as a normal caught ValueError.
             raise ValueError(self.model_error)
-        for _ in range(MAX_TOOL_ITERATIONS):
+        for iteration in range(MAX_TOOL_ITERATIONS):
+            if deadline is not None and time.monotonic() > deadline:
+                budget = round((deadline - time.monotonic()) * -1, 1)
+                raise RuntimeError(
+                    f"investigation budget expired after {iteration} "
+                    f"model round(s) (over by {budget}s); raise "
+                    "DEVOPSIQ_BUDGET_SECONDS or narrow the question")
+            log_event("model_round", iteration=iteration)
             request: dict = {"model": self.model, "messages": self.messages}
             # Modes gate the surface: the active mode decides which tool
             # schemas the model may see this turn (devops = all of them).
@@ -443,8 +473,26 @@ class DevOpsAgent:
             # Echo the assistant tool-request turn verbatim, then answer each
             # call with a sibling "tool" message referencing its call id.
             self.messages.append(_echo_tool_request(message))
-            for call in message.tool_calls:
-                result = execute_tool(call.function.name, call.function.arguments)
+            calls = message.tool_calls
+            started = time.perf_counter()
+            if len(calls) == 1:
+                results = [execute_tool(calls[0].function.name,
+                                        calls[0].function.arguments)]
+            else:
+                # The model batched several calls: they are independent
+                # read-only queries, so run them in parallel and append the
+                # results in the model's ORIGINAL order (pool.map preserves
+                # it). Partial failures stay per-tool — execute_tool never
+                # raises.
+                with ThreadPoolExecutor(
+                        max_workers=min(4, len(calls))) as pool:
+                    results = list(pool.map(
+                        lambda c: execute_tool(c.function.name,
+                                               c.function.arguments), calls))
+            log_event("tools_executed", count=len(calls),
+                      duration_ms=round(
+                          (time.perf_counter() - started) * 1000, 1))
+            for call, result in zip(calls, results):
                 self.messages.append(
                     {"role": "tool", "tool_call_id": call.id, "content": result}
                 )

@@ -1,0 +1,16 @@
+{
+ "name": "imagepull-auth",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Running\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 0, \"state\": {\"waiting\": {\"reason\": \"ImagePullBackOff\"}}}]}}",
+  "events": "LAST SEEN  TYPE      REASON      OBJECT           MESSAGE\n1m  Warning  FailedToPullImage  pod/app  unauthorized: authentication required"
+ },
+ "expect": {
+  "failure_mode": "ImagePullBackOff",
+  "root_cause_category": "image-pull-auth",
+  "confidence_min": "high",
+  "evidence_must_cite": [
+   "pod-status",
+   "events"
+  ]
+ }
+}

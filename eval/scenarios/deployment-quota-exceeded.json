@@ -1,0 +1,15 @@
+{
+ "name": "deployment-quota-exceeded",
+ "evidence": {
+  "events": "LAST SEEN  TYPE      REASON      OBJECT           MESSAGE\n2m  Warning  FailedCreate  replicaset/app-7d9  pods \"app-7d9-xyz\" is forbidden: exceeded quota: resource-quota",
+  "deployment_status": "$ kubectl get deployment app -o json\n{\"status\": {\"unavailableReplicas\": 1, \"replicas\": 2}}"
+ },
+ "expect": {
+  "failure_mode": "DeploymentDegraded",
+  "root_cause_category": "quota-exceeded",
+  "confidence_min": "high",
+  "evidence_must_cite": [
+   "events"
+  ]
+ }
+}

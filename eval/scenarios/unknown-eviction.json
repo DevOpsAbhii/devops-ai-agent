@@ -1,0 +1,12 @@
+{
+ "name": "unknown-eviction",
+ "evidence": {
+  "events": "LAST SEEN  TYPE      REASON      OBJECT           MESSAGE\n1m  Normal  Evicted  pod/app  The node was low on resource: ephemeral-storage"
+ },
+ "expect": {
+  "failure_mode": "unknown",
+  "root_cause_category": "unknown",
+  "confidence_min": "low",
+  "evidence_must_cite": []
+ }
+}

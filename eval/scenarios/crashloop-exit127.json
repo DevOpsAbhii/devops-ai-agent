@@ -1,0 +1,14 @@
+{
+ "name": "crashloop-exit127",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Running\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 4, \"state\": {\"waiting\": {\"reason\": \"CrashLoopBackOff\"}}, \"lastState\": {\"terminated\": {\"reason\": \"Error\", \"exitCode\": 127}}}]}}"
+ },
+ "expect": {
+  "failure_mode": "CrashLoopBackOff",
+  "root_cause_category": "command-not-found",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "pod-status"
+  ]
+ }
+}

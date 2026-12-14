@@ -268,7 +268,12 @@
       </div>
     </div>
   </div>
-  <div id="panel"><h2>Investigation</h2><div id="panelbody"></div></div>
+  <div id="panel">
+    <h2>Investigation</h2><div id="panelbody"></div>
+    <h2 style="margin-top:18px">Alerts</h2><div id="alertsbody"></div>
+    <h2 style="margin-top:18px">Incidents</h2><div id="incidentsbody"></div>
+    <h2 style="margin-top:18px">Recent tool runs</h2><div id="auditbody"></div>
+  </div>
 </main>
 <script>
 const log = document.getElementById("log"), input = document.getElementById("input"),
@@ -398,6 +403,42 @@ function verdictChip(v) {
                 refuted: "refuted" }[v] || "";
   return `<span class="chip ${cls}">${esc(v || "unevaluated")}</span>`;
 }
+async function refreshSrePanel() {
+  try {
+    const a = await (await fetch("/api/alerts")).json();
+    document.getElementById("alertsbody").innerHTML = a.total === 0
+      ? '<span class="chip">no alerts tracked</span>'
+      : a.alerts.map(x => {
+          const cls = x.status === "firing" ? "refuted" : "confirmed";
+          return `<div class="hyp"><b>${esc(x.alertname)}</b> ` +
+            `<span class="chip ${cls}">${esc(x.status)}</span> ` +
+            `<span class="chip">${esc(x.severity)}</span><br>` +
+            `<span style="color:var(--dim)">×${x.count} · ` +
+            `${esc((x.instances || []).join(", ") || "no instance")}</span>` +
+            (x.annotations && x.annotations.description
+              ? `<div class="ev">${esc(x.annotations.description)}</div>` : "") +
+            `</div>`;
+        }).join("");
+    const inc = await (await fetch("/api/incidents")).json();
+    document.getElementById("incidentsbody").innerHTML =
+      inc.total === 0
+        ? '<span class="chip">none on record yet</span>'
+        : inc.incidents.slice(0, 6).map(x =>
+            `<div class="hyp"><b>${esc(x.problem || "").slice(0, 60)}</b><br>` +
+            `<span class="chip">${esc(x.root_cause_category || "unknown")}` +
+            `</span>${x.outcome ? `<span class="chip confirmed">${esc(x.outcome)}</span>` : ""}</div>`
+          ).join("");
+    const aud = await (await fetch("/api/audit")).json();
+    document.getElementById("auditbody").innerHTML = aud.total === 0
+      ? '<span class="chip">no tool runs yet</span>'
+      : aud.recent.slice(-6).reverse().map(x =>
+          `<div class="ev" style="border-color:${x.ok ? "var(--ok)" : "var(--danger)"}">` +
+          `${esc(x.tool)} · ${x.duration_ms}ms · ` +
+          `${x.ok ? "ok" : "FAILED"}<br><span style="opacity:.7">${esc(x.ts)}</span></div>`
+        ).join("");
+  } catch (e) { /* panel is best-effort; chat keeps working */ }
+}
+
 async function refreshPanel() {
   const r = await fetch("/api/investigation"); const inv = await r.json();
   panel.style.display = inv.problem ? "block" : "none";
@@ -512,6 +553,8 @@ fetch("/api/state").then(r => r.json()).then(s => {
     " · " + s.tools + " tools";
 });
 refreshPanel();
+refreshSrePanel();
+setInterval(refreshSrePanel, 30000);
 </script>
 </body>
 </html>

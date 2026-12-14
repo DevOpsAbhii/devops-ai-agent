@@ -1,0 +1,16 @@
+{
+ "name": "pending-affinity",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Pending\", \"containerStatuses\": []}}",
+  "events": "LAST SEEN  TYPE      REASON      OBJECT           MESSAGE\n2m  Warning  FailedScheduling  pod/app  0/3 nodes are available: 3 node(s) didn't match pod affinity rules."
+ },
+ "expect": {
+  "failure_mode": "Pending",
+  "root_cause_category": "affinity-mismatch",
+  "confidence_min": "high",
+  "evidence_must_cite": [
+   "pod-status",
+   "events"
+  ]
+ }
+}

@@ -1,0 +1,15 @@
+{
+ "name": "probe-liveness-killing",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Running\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 4, \"state\": {\"waiting\": {\"reason\": \"CrashLoopBackOff\"}}, \"lastState\": {\"terminated\": {\"reason\": \"Error\", \"exitCode\": 137}}}]}}",
+  "events": "LAST SEEN  TYPE      REASON      OBJECT           MESSAGE\n6m  Warning  Unhealthy  pod/app  Liveness probe failed: HTTP probe failed with statuscode: 500\n6m  Normal  Killing  pod/app  Killing container app"
+ },
+ "expect": {
+  "failure_mode": "ProbeRestartLoop",
+  "root_cause_category": "probe-failure",
+  "confidence_min": "high",
+  "evidence_must_cite": [
+   "events"
+  ]
+ }
+}

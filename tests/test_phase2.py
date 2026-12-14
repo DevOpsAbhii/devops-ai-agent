@@ -63,7 +63,14 @@ class ToolContractTests(unittest.TestCase):
                 # Kubernetes
                 "k8s_pod_status",
                 "k8s_pod_logs",
+                "k8s_pod_previous_logs",
                 "k8s_deployment_status",
+                # RCA deep dives
+                "rca_pod_investigate",
+                "rca_deployment_investigate",
+                # Incident intelligence
+                "incident_recall",
+                "incident_list",
                 "k8s_events",
                 "k8s_nodes",
                 "k8s_services",

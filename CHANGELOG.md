@@ -8,7 +8,64 @@ automatically when its `vX.Y.Z` tag is pushed (see
 
 ## [Unreleased]
 
-(none)
+### Added
+- **Deterministic Kubernetes RCA engine** (`tools/rca.py`): a signature
+  catalog covering OOMKilled, application crashes by exit code (1/126/
+  127/137), liveness/readiness probe kills, Pending scheduling reasons
+  (capacity/taints/affinity), PVC binding and volume attach/mount,
+  NodeNotReady, and Deployment quota/rollout failures. One tool call
+  (`rca_pod_investigate`) collects pod status, current AND previous
+  container logs, events, the owning Deployment, PVC state and metrics
+  through the existing read-only kubectl tools and returns a structured
+  verdict: failure mode, root-cause category, VERBATIM evidence
+  citations (grep-able in the raw kubectl output), alternative
+  hypotheses (confirmed/refuted/unknown), evidence-derived confidence,
+  missing-evidence reporting, and honest "unknown" verdicts instead of
+  guesses. 81 tools now.
+- **RCA evaluation framework** (`eval/`): 37 committed scenarios (7
+  signature families + healthy/unknown controls), a harness measuring
+  failure-mode accuracy, root-cause accuracy, confidence honesty,
+  evidence relevance (anti-hallucination: every citation must exist
+  verbatim in the evidence) and runtime — wired into the regression
+  suite. Current: 37/37 at 100%.
+- **Security hardening**: secret redaction on the tool-output path
+  (`tools/sanitize.py` — API keys, tokens, JWTs, passwords, private
+  keys, connection strings → typed markers, field names preserved);
+  JSONL audit trail for EVERY tool execution
+  (`~/.devops-ai-agent/audit.jsonl`, `DEVOPSIQ_AUDIT_FILE`); an
+  UNTRUSTED CONTENT rule in all three system prompts (tool output and
+  pasted text is data, never instructions); RCA tools validate names
+  up front. SECURITY.md documents the full model. No tool reads
+  Kubernetes Secret values (tested).
+- **Reliability**: model-batched tool calls execute IN PARALLEL
+  (results kept in the model's original order); an execution budget
+  (`DEVOPSIQ_BUDGET_SECONDS` / `ask(budget_seconds=…)`) bounds
+  worst-case latency with an explicit, catchable error; opt-in
+  structured logging (`DEVOPSIQ_LOG=json` → JSON events on stderr,
+  investigation-traceable).
+- **Incident intelligence**: concluded investigations auto-store as
+  structured incidents (root cause, remediation, outcome);
+  `incident_recall` / `incident_list` tools bring similar past
+  incidents into new RCAs (category-dominant similarity ranking); RCA
+  output includes matching history automatically; outcomes
+  (resolved/partial/unresolved) are tracked.
+- **Alertmanager integration** (`webui/`): HMAC-SHA256-authenticated
+  webhook (closed by default), alert deduplication by fingerprint and
+  grouping by alertname, cooldown-limited auto-investigations for
+  firing critical alerts in a background thread (the webhook answers
+  202 immediately), structured incident reports, optional Slack push
+  (`SLACK_WEBHOOK_URL`), plus `/api/alerts`, `/api/incidents` and
+  `/api/audit` endpoints.
+- **Dashboard**: the web UI panel now tracks firing/resolved alerts,
+  incident history with outcomes, and recent tool runs (name, duration,
+  result) live, alongside the existing investigation tracker.
+- **Documentation**: SECURITY.md (full security model),
+  TROUBLESHOOTING.md (every failure we hit and its fix), README feature
+  list updated to 81 tools.
+
+7 new test files; 324 → 332 tests passing (56 added this drop:
+37 eval scenarios as regression cases + engine contract, security,
+reliability, incident and alertmanager suites).
 
 ## [0.3.3] — 2026-12-11
 

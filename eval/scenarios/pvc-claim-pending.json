@@ -1,0 +1,15 @@
+{
+ "name": "pvc-claim-pending",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Running\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 0, \"state\": {\"waiting\": {\"reason\": \"ContainerCreating\"}}}]}}",
+  "pvc": "$ kubectl get pvc data -o json\n{\"status\": {\"phase\": \"Pending\"}}"
+ },
+ "expect": {
+  "failure_mode": "VolumeMountFailure",
+  "root_cause_category": "pvc-pending",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "pvc"
+  ]
+ }
+}

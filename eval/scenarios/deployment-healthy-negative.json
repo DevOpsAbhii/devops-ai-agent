@@ -1,0 +1,15 @@
+{
+ "name": "deployment-healthy-negative",
+ "evidence": {
+  "deployment_status": "$ kubectl get deployment app -o json\n{\"status\": {\"readyReplicas\": 3, \"replicas\": 3, \"conditions\": [{\"type\": \"Available\", \"status\": \"True\"}]}}",
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Running\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 0, \"state\": {\"running\": {\"startedAt\": \"2026-12-14T09:00:00Z\"}}}]}}"
+ },
+ "expect": {
+  "failure_mode": "Healthy",
+  "root_cause_category": "none-detected",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "pod-status"
+  ]
+ }
+}

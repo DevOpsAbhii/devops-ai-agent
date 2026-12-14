@@ -1,0 +1,10 @@
+{
+ "name": "unknown-nothing",
+ "evidence": {},
+ "expect": {
+  "failure_mode": "unknown",
+  "root_cause_category": "unknown",
+  "confidence_min": "low",
+  "evidence_must_cite": []
+ }
+}

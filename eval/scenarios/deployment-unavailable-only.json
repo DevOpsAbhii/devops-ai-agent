@@ -1,0 +1,14 @@
+{
+ "name": "deployment-unavailable-only",
+ "evidence": {
+  "deployment_status": "$ kubectl get deployment app -o json\n{\"status\": {\"unavailableReplicas\": 1}}"
+ },
+ "expect": {
+  "failure_mode": "DeploymentDegraded",
+  "root_cause_category": "rollout-degraded",
+  "confidence_min": "low",
+  "evidence_must_cite": [
+   "deployment"
+  ]
+ }
+}

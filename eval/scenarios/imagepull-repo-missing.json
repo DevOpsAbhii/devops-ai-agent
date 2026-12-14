@@ -1,0 +1,16 @@
+{
+ "name": "imagepull-repo-missing",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Running\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 0, \"state\": {\"waiting\": {\"reason\": \"ErrImagePull\"}}}]}}",
+  "events": "LAST SEEN  TYPE      REASON      OBJECT           MESSAGE\n1m  Warning  ErrImagePull  pod/app  pull access denied for checkout, repository does not exist"
+ },
+ "expect": {
+  "failure_mode": "ImagePullBackOff",
+  "root_cause_category": "image-not-found",
+  "confidence_min": "high",
+  "evidence_must_cite": [
+   "pod-status",
+   "events"
+  ]
+ }
+}

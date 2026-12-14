@@ -1,0 +1,14 @@
+{
+ "name": "pending-no-events",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Pending\", \"containerStatuses\": []}}"
+ },
+ "expect": {
+  "failure_mode": "Pending",
+  "root_cause_category": "scheduling-unknown",
+  "confidence_min": "low",
+  "evidence_must_cite": [
+   "pod-status"
+  ]
+ }
+}

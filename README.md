@@ -75,7 +75,7 @@ for it.
 Today the agent:
 - holds a conversation with **GLM 5.3** through the **bundled model gateway**
   (`proxy/`) to **ModelGo** — with no key configured on the user's machine;
-- has **76 real, read-only tools** across seventeen domains: host facts,
+- has **81 real, read-only tools** across eighteen domains: host facts,
   Kubernetes (12 tools), Linux system (9), Windows host (10),
   Docker + Compose (10), Terraform (3), Helm (3), Argo CD (2), Istio (1),
   security/Trivy (1), git/GitHub + Actions (7), cloud identity (4),
@@ -99,6 +99,35 @@ Today the agent:
   schemas, which also cuts tokens per call, and `/general` sends zero
   schemas so nothing can reach your machines. `--mode system` /
   `--mode general` do the same for one-shot runs.
+- runs a **deterministic RCA engine** (`tools/rca.py`): one tool call
+  (`rca_pod_investigate` / `rca_deployment_investigate`) collects pod
+  status, current AND previous container logs, events, the owning
+  Deployment, PVC state and metrics via the read-only kubectl tools, then
+  matches failure signatures — OOMKilled, application errors by exit code,
+  ImagePullBackOff causes (not found / auth / rate limit), probe kills,
+  Pending scheduling reasons, PVC binding, NodeNotReady, deployment quota —
+  and returns a verdict whose every claim cites verbatim evidence, with
+  hypotheses (confirmed/refuted), evidence-derived confidence, and honest
+  "unknown" verdicts when evidence is insufficient (37-scenario evaluation
+  suite in `eval/` guards the accuracy).
+- **redacts secrets** from every tool result before the model sees it
+  (API keys, tokens, passwords, private keys, connection strings — typed
+  markers, field names preserved) and treats tool output as untrusted
+  data (system-prompt rule; see SECURITY.md).
+- **audits every tool execution** as JSONL (`~/.devops-ai-agent/
+  audit.jsonl`): what ran, when, how long, success/failure.
+- **runs model-batched tool calls in parallel** (independent read-only
+  queries, results in original order) and supports an **execution
+  budget** (`DEVOPSIQ_BUDGET_SECONDS` / `ask(budget_seconds=…)`).
+- **remembers incidents**: concluded investigations auto-store structured
+  incidents (root cause, remediation, outcome); `incident_recall` brings
+  similar past incidents into new RCAs.
+- accepts **Alertmanager webhooks** (`/api/alerts/webhook`,
+  HMAC-SHA256 authenticated): deduplicates and groups alerts, auto-starts
+  read-only investigations for firing critical alerts (cooldown-limited),
+  stores structured incident reports, optional Slack push
+  (`SLACK_WEBHOOK_URL`). The dashboard panel tracks alerts, incidents and
+  recent tool runs live.
 
 It is **read-only by design**: every tool is a static, allowlisted command
 template — the model can never pass arbitrary command text, can never select

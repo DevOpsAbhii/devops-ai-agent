@@ -1,0 +1,14 @@
+{
+ "name": "node-ready-events-only",
+ "evidence": {
+  "events": "LAST SEEN  TYPE      REASON      OBJECT           MESSAGE\n1m  Warning  NodeNotReady  node/worker-1  node is not ready"
+ },
+ "expect": {
+  "failure_mode": "NodeNotReady",
+  "root_cause_category": "node-not-ready",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "events"
+  ]
+ }
+}

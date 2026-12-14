@@ -1,0 +1,14 @@
+{
+ "name": "deployment-available-false",
+ "evidence": {
+  "deployment_status": "$ kubectl get deployment app -o json\n{\"status\": {\"unavailableReplicas\": 2, \"conditions\": [{\"type\": \"Available\", \"status\": \"False\", \"message\": \"Minimum availability requires 2 replicas\"}]}}"
+ },
+ "expect": {
+  "failure_mode": "DeploymentDegraded",
+  "root_cause_category": "rollout-degraded",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "deployment"
+  ]
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "name": "crashloop-exit137-ambiguous",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Running\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 9, \"state\": {\"waiting\": {\"reason\": \"CrashLoopBackOff\"}}, \"lastState\": {\"terminated\": {\"reason\": \"Error\", \"exitCode\": 137}}}]}}"
+ },
+ "expect": {
+  "failure_mode": "CrashLoopBackOff",
+  "root_cause_category": "sigkill-137-unconfirmed",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "pod-status"
+  ]
+ }
+}

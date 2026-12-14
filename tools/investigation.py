@@ -138,6 +138,27 @@ def conclude_investigation(
         )
     except InvestigationError as exc:
         raise ToolError(str(exc)) from exc
+    # Incident intelligence: a concluded investigation becomes a stored,
+    # recallable incident (best-effort — storage failure never breaks a
+    # conclusion). Every concluded RCA is reusable operational knowledge.
+    try:
+        from agent.incidents import save_incident
+        remediation_list = [remediation] if isinstance(remediation, str) \
+            else list(remediation)
+        save_incident(
+            problem=inv.problem,
+            diagnosis={
+                "failure_mode": None,
+                "root_cause_category": root_cause,
+                "confidence": confidence,
+                "summary": summary,
+            },
+            evidence=[{"source": "report", "quote": root_cause}],
+            remediation=remediation_list,
+            source="investigation_conclude",
+        )
+    except Exception:  # noqa: BLE001 — never block the conclusion
+        pass
     return result + _persist()
 
 

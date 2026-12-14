@@ -1,0 +1,14 @@
+{
+ "name": "crashloop-oom-event-only",
+ "evidence": {
+  "events": "LAST SEEN  TYPE      REASON      OBJECT           MESSAGE\n5m  Warning  OOMKilled  pod/app  Memory cgroup out of memory"
+ },
+ "expect": {
+  "failure_mode": "CrashLoopBackOff",
+  "root_cause_category": "OOMKilled",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "events"
+  ]
+ }
+}

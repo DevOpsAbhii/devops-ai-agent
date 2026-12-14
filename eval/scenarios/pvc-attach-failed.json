@@ -1,0 +1,14 @@
+{
+ "name": "pvc-attach-failed",
+ "evidence": {
+  "events": "LAST SEEN  TYPE      REASON      OBJECT           MESSAGE\n4m  Warning  FailedAttachVolume  pod/app  Multi-Attach error for volume pvc-123"
+ },
+ "expect": {
+  "failure_mode": "VolumeMountFailure",
+  "root_cause_category": "volume-attach-mount",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "events"
+  ]
+ }
+}

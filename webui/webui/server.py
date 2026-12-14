@@ -108,6 +108,16 @@ _patch_seams()  # idempotent; import-time so both launch paths get the UI
 
 app = FastAPI(title="devopsiq web")
 
+# Monitoring automation (Stage 6): Alertmanager webhook → dedupe/group →
+# background read-only auto-RCA → incident store (+ optional Slack push).
+# Disabled entirely until ALERTMANAGER_WEBHOOK_SECRET is set.
+try:  # both import roots exist (see webui/run.py)
+    from webui.webui.alertmanager import register_alertmanager_endpoints
+except ImportError:  # installed / launcher mode
+    from webui.alertmanager import register_alertmanager_endpoints
+  # noqa: E402
+register_alertmanager_endpoints(app, _agent, _agent_lock)
+
 
 @app.get("/")
 async def index() -> FileResponse:

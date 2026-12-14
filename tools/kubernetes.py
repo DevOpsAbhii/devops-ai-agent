@@ -171,6 +171,54 @@ K8S_DEPLOYMENT_STATUS = Tool(
     executor=_k8s_deployment_status,
 )
 
+def _k8s_pod_previous_logs(args: dict) -> str:
+    pod = _check_name(args.get("pod"), "pod")
+    namespace = _namespace(args)
+    try:
+        lines = int(args.get("lines", 100))
+    except (TypeError, ValueError):
+        raise ToolError("lines must be an integer between 1 and 500")
+    if not 1 <= lines <= 500:
+        raise ToolError("lines must be between 1 and 500")
+    return read_command_output(
+        ("kubectl", "logs", pod, "-n", namespace, "--previous", "--tail",
+         str(lines), "--request-timeout=10"),
+        timeout=_TIMEOUT_S,
+    )
+
+
+K8S_POD_PREVIOUS_LOGS = Tool(
+    name="k8s_pod_previous_logs",
+    description=(
+        "Fetch the tail of a pod's PREVIOUS container instance (kubectl logs "
+        "--previous): what the last crashed process printed before it died. "
+        "THE evidence for CrashLoopBackOff — current logs belong to the "
+        "fresh restart, not the crash. Use alongside k8s_pod_status. "
+        "Requires kubectl configured against a cluster; errors honestly if "
+        "the container has not restarted yet. Read-only."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "pod": {"type": "string", "description": "Name of the pod."},
+            "namespace": {
+                "type": "string",
+                "description": "Namespace of the pod (default: \"default\").",
+            },
+            "lines": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "default": 100,
+                "description": "How many lines to tail (1–500).",
+            },
+        },
+        "required": ["pod"],
+        "additionalProperties": False,
+    },
+    executor=_k8s_pod_previous_logs,
+)
+
 def _k8s_events(args: dict) -> str:
     namespace = _namespace(args)
     argv = [
@@ -452,6 +500,7 @@ K8S_CONTEXTS = Tool(
 
 register(K8S_POD_STATUS)
 register(K8S_POD_LOGS)
+register(K8S_POD_PREVIOUS_LOGS)
 register(K8S_DEPLOYMENT_STATUS)
 register(K8S_EVENTS)
 register(K8S_NODES)

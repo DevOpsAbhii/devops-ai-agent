@@ -1,0 +1,16 @@
+{
+ "name": "pvc-pending-with-events",
+ "evidence": {
+  "pvc": "$ kubectl get pvc data -o json\n{\"status\": {\"phase\": \"Pending\"}}",
+  "events": "LAST SEEN  TYPE      REASON      OBJECT           MESSAGE\n4m  Warning  FailedScheduling  pod/app  waiting for a volume to be created or bound"
+ },
+ "expect": {
+  "failure_mode": "VolumeMountFailure",
+  "root_cause_category": "pvc-pending",
+  "confidence_min": "high",
+  "evidence_must_cite": [
+   "pvc",
+   "events"
+  ]
+ }
+}

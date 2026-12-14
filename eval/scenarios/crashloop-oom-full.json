@@ -1,0 +1,17 @@
+{
+ "name": "crashloop-oom-full",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Running\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 9, \"state\": {\"waiting\": {\"reason\": \"CrashLoopBackOff\"}}, \"lastState\": {\"terminated\": {\"reason\": \"OOMKilled\", \"exitCode\": 137, \"startedAt\": \"2026-12-14T09:00:00Z\", \"finishedAt\": \"2026-12-14T09:01:12Z\"}}}]}}",
+  "events": "LAST SEEN  TYPE      REASON      OBJECT           MESSAGE\n5m  Warning  OOMKilled  pod/app  Memory cgroup out of memory: Killed process 1",
+  "previous_logs": "2026-12-14T09:01:00 serving request 1024\n2026-12-14T09:01:11 KILLED"
+ },
+ "expect": {
+  "failure_mode": "CrashLoopBackOff",
+  "root_cause_category": "OOMKilled",
+  "confidence_min": "high",
+  "evidence_must_cite": [
+   "pod-status",
+   "events"
+  ]
+ }
+}

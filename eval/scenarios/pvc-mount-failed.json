@@ -1,0 +1,15 @@
+{
+ "name": "pvc-mount-failed",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Running\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 0, \"state\": {\"waiting\": {\"reason\": \"ContainerCreating\"}}}]}}",
+  "events": "LAST SEEN  TYPE      REASON      OBJECT           MESSAGE\n3m  Warning  FailedMount  pod/app  Unable to attach or mount volumes: timed out waiting for the condition"
+ },
+ "expect": {
+  "failure_mode": "VolumeMountFailure",
+  "root_cause_category": "volume-attach-mount",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "events"
+  ]
+ }
+}

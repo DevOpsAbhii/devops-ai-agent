@@ -1,0 +1,14 @@
+{
+ "name": "imagepull-pod-state-only",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Running\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 0, \"state\": {\"waiting\": {\"reason\": \"ImagePullBackOff\"}}}]}}"
+ },
+ "expect": {
+  "failure_mode": "ImagePullBackOff",
+  "root_cause_category": "image-pull-unknown",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "pod-status"
+  ]
+ }
+}

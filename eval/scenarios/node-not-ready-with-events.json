@@ -1,0 +1,16 @@
+{
+ "name": "node-not-ready-with-events",
+ "evidence": {
+  "nodes": "$ kubectl get nodes -o json\n{\"items\": [{\"metadata\": {\"name\": \"worker-1\"}, \"status\": {\"conditions\": [{\"type\": \"Ready\", \"status\": \"False\", \"message\": \"kubelet stopped posting status\"}]}}]}",
+  "events": "LAST SEEN  TYPE      REASON      OBJECT           MESSAGE\n1m  Warning  NodeNotReady  node/worker-1  node is not ready"
+ },
+ "expect": {
+  "failure_mode": "NodeNotReady",
+  "root_cause_category": "node-not-ready",
+  "confidence_min": "high",
+  "evidence_must_cite": [
+   "nodes",
+   "events"
+  ]
+ }
+}
