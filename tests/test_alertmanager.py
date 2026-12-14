@@ -13,7 +13,11 @@ import os
 import tempfile
 import unittest
 
-from fastapi.testclient import TestClient
+try:
+    from fastapi.testclient import TestClient
+    HAS_FASTAPI = True
+except ImportError:            # CI agent-only install: fastapi is a webui
+    HAS_FASTAPI = False        # dev dependency, not a runtime requirement
 
 
 def _sign(secret: str, body: bytes) -> str:
@@ -34,6 +38,9 @@ def _alertmanager_payload(alertname="AppDown", instance="10.0.0.5:8080",
     return {"version": "4", "groupKey": "g1", "alerts": [alert]}
 
 
+@unittest.skipUnless(HAS_FASTAPI,
+                     "fastapi not installed — webui tests need the "
+                     "webui dev dependencies (pip install fastapi uvicorn)")
 class AlertmanagerTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="alerts-")
