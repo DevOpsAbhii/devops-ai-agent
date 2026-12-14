@@ -8,6 +8,10 @@ automatically when its `vX.Y.Z` tag is pushed (see
 
 ## [Unreleased]
 
+(none)
+
+## [0.4.0] — 2026-12-14
+
 ### Added
 - **Deterministic Kubernetes RCA engine** (`tools/rca.py`): a signature
   catalog covering OOMKilled, application crashes by exit code (1/126/
