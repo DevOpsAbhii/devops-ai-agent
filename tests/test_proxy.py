@@ -217,6 +217,8 @@ if __name__ == "__main__":
     unittest.main()
 
 
+@unittest.skipUnless(HAVE_FASTAPI,
+                     "fastapi/httpx not installed (see proxy/requirements.txt)")
 class GatewayHardeningTests(unittest.TestCase):
     """Token rotation, revocation, and payload caps (gateway hardening)."""
 
