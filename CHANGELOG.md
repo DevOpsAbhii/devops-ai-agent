@@ -10,6 +10,31 @@ automatically when its `vX.Y.Z` tag is pushed (see
 
 (none)
 
+## [0.4.2] — 2026-12-15
+
+### Fixed
+- **Documentation counts fully synchronized and regression-gated.**
+  README badge 243 → 369 (a new gate recomputes unittest discovery on
+  every run and fails on drift — it caught its own 366 → 369 update
+  mid-fix); the per-domain tool list rewritten from the canonical
+  DOMAIN_PREFIXES taxonomy — host system (20), Kubernetes (16), RCA (2),
+  Docker (10), Terraform (3), Helm (3), Argo CD (2), Istio (1), Trivy
+  (1), git/GitHub (7), cloud (7), monitoring (3), New Relic (2), Ansible
+  (2), investigation (3), incident intelligence (2) — sums to 84
+  exactly; the audit path no longer splits across lines; SECURITY.md §5
+  documents the actual webhook HMAC (body + X-Timestamp) and §6 no
+  longer contradicts the §8 destination table. Four new gates: badge-
+  vs-discovery, domain sums + Kubernetes count, SECURITY §5/§6/§8
+  agreement, eval-count-in-prose vs the corpus.
+- **CI security parity:** the release pipeline installs the webui test
+  dependencies and runs the alertmanager + security suites (previously
+  skipped in CI); the RCA evaluation publishes eval-report.json as an
+  artifact and fails the run on regressions.
+- **CI test skip fixes:** webui-dependent tests (alertmanager, gateway
+  hardening) skip cleanly on the agent-only CI install instead of
+  erroring — the two consecutive release failures this class caused are
+  fixed for good.
+
 ## [0.4.1] — 2026-12-15
 
 ### Fixed
