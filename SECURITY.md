@@ -79,8 +79,11 @@ gate separately.
 
 `/api/alerts/webhook` is **disabled by default** (403). When
 `ALERTMANAGER_WEBHOOK_SECRET` is set, every request must carry
-`X-Signature-256: sha256=<hex>` — an HMAC-SHA256 of the raw body,
-compared in constant time. Untested signature → 401 before any parsing.
+`X-Signature-256: sha256=<hex>` — an HMAC-SHA256 over the request body
+AND the `X-Timestamp` value, compared in constant time. Senders must use
+sub-second timestamps (two genuine re-sends in one wall-clock second
+otherwise collide with the replay store). Untested signature → 401
+before any parsing.
 Alertmanager configuration example:
 
 ```yaml
@@ -107,8 +110,9 @@ severity-gated (`ALERTS_AUTO_SEVERITY`, default `critical`).
 - The webhook runs on the same server; if you expose it, do so behind a
   reverse proxy with TLS, keep `ALERTMANAGER_WEBHOOK_SECRET` set, and
   keep the UI itself off the public interface.
-- No tool talks to the internet; only the model gateway and (optionally)
-  Slack receive anything.
+- Tools talk ONLY to the endpoints enumerated in §8 (model gateway,
+  operator-configured monitoring/cloud/registry endpoints) — nothing
+  beyond that table, and no telemetry ever.
 
 ## 7. Docker socket exposure
 

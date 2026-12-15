@@ -5,7 +5,7 @@
 [![Release](https://github.com/DevOpsAbhii/devops-ai-agent/actions/workflows/release.yml/badge.svg)](https://github.com/DevOpsAbhii/devops-ai-agent/actions/workflows/release.yml)
 [![Docker](https://img.shields.io/badge/ghcr-devops--ai--agent-2496ED?logo=docker&logoColor=white)](https://github.com/DevOpsAbhii/devops-ai-agent/pkgs/container/devops-ai-agent)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-243%20offline-brightgreen)](https://github.com/DevOpsAbhii/devops-ai-agent/actions/workflows/release.yml)
+[![Tests](https://img.shields.io/badge/tests-369%20offline-brightgreen)](https://github.com/DevOpsAbhii/devops-ai-agent/actions/workflows/release.yml)
 
 An AI agent that investigates real DevOps problems. The end goal: ask it
 something like *"Why is my Kubernetes pod in CrashLoopBackOff?"* and have it
@@ -75,12 +75,12 @@ for it.
 Today the agent:
 - holds a conversation with **GLM 5.3** through the **bundled model gateway**
   (`proxy/`) to **ModelGo** — with no key configured on the user's machine;
-- has **84 real, read-only tools** across sixteen domains: host facts,
-  Kubernetes (12 tools), Linux system (9), Windows host (10),
-  Docker + Compose (10), Terraform (3), Helm (3), Argo CD (2), Istio (1),
-  security/Trivy (1), git/GitHub + Actions (7), cloud identity (4),
-  cloud resources (3), monitoring/logging (3), New Relic (2), Ansible (2),
-  plus the 3 investigation tools;
+- has **84 real, read-only tools** across sixteen domains (registry-derived):
+  host system (20), Kubernetes (16), RCA deep dives (2), Docker + Compose
+  (10), Terraform (3), Helm (3), Argo CD (2), Istio (1), security/Trivy (1),
+  git/GitHub + Actions (7), cloud identity & resources (7), monitoring/
+  logging (3), New Relic (2), Ansible (2), investigation records (3),
+  incident intelligence (2);
 - runs a **tool-use loop**: when the model decides a question needs evidence,
   it requests the tool, the application executes it locally, and the real
   output is fed back to the model, which then answers from it;

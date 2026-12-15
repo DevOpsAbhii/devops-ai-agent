@@ -89,6 +89,53 @@ class ToolCountAccuracyTests(unittest.TestCase):
             "the audit path is split across lines — keep it on one line")
         self.assertIn("audit.jsonl", readme)
 
+    def test_readme_badge_matches_discovered_test_count(self):
+        # the badge number must equal what test discovery actually collects
+        import unittest
+        loader = unittest.TestLoader()
+        suite = loader.discover(os.path.join(REPO, "tests"))
+        discovered = suite.countTestCases()
+        readme = open(os.path.join(REPO, "README.md"),
+                      encoding="utf-8").read()
+        m = re.search(r"tests-(\d+)%20offline", readme)
+        self.assertIsNotNone(m, "test badge not found in README")
+        self.assertEqual(int(m.group(1)), discovered,
+                         f"README badge claims {m.group(1)} offline tests; "
+                         f"discovery collects {discovered}")
+
+    def test_readme_per_domain_counts_sum_to_registry_total(self):
+        # every "(N tools)" pair in README's domain list must sum to the
+        # registry total, and Kubernetes specifically must match
+        readme = open(os.path.join(REPO, "README.md"),
+                      encoding="utf-8").read()
+        block = re.search(
+            r"across sixteen domains \(registry-derived\):(.*?)`;",
+            readme, re.S)
+        self.assertIsNotNone(block, "README domain list not found")
+        counts = [int(n) for n in
+                  re.findall(r"\((\d+)\)", block.group(1))]
+        self.assertEqual(sum(counts), _count(),
+                         f"README domain counts {counts} sum to "
+                         f"{sum(counts)}, registry has {_count()}")
+        k8s_row = re.search(r"Kubernetes \((\d+)\)", block.group(1))
+        self.assertEqual(int(k8s_row.group(1)),
+                         sum(1 for t in get_tools()
+                             if t.name.startswith("k8s_")),
+                         "the Kubernetes domain count must match the "
+                         "registry")
+
+    def test_security_sections_agree_on_network_reach(self):
+        # §6 must not claim zero internet access while §8 documents
+        # internet-facing integrations; §5 must document the timestamp HMAC
+        sec = open(os.path.join(REPO, "SECURITY.md"),
+                   encoding="utf-8").read()
+        self.assertNotIn("No tool talks to the internet", sec)
+        self.assertNotIn("HMAC-SHA256 of the raw body", sec)
+        self.assertIn("HMAC-SHA256 over the request body", sec)
+        self.assertIn("AND the `X-Timestamp` value", sec)
+        self.assertIn("sub-second timestamps", sec)
+        self.assertIn("External network communication", sec)
+
     def test_domain_counts_match_registry_taxonomy(self):
         seen = False
         pattern = re.compile(
