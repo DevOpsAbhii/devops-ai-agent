@@ -118,8 +118,8 @@ Today the agent:
   (API keys, tokens, passwords, private keys, connection strings — typed
   markers, field names preserved) and treats tool output as untrusted
   data (system-prompt rule; see SECURITY.md).
-- **audits every tool execution** as JSONL (`~/.devops-ai-agent/
-  audit.jsonl`): what ran, when, how long, success/failure.
+- **audits every tool execution** as JSONL (`~/.devops-ai-agent/audit.jsonl`):
+  what ran, when, how long, success/failure.
 - **runs model-batched tool calls in parallel** (independent read-only
   queries, results in original order) and supports an **execution
   budget** (`DEVOPSIQ_BUDGET_SECONDS` / `ask(budget_seconds=…)`).
@@ -313,6 +313,10 @@ arguments (names, counts, namespaces), never command text.
 |                  | `k8s_pods`            | `kubectl get pods -n <ns> -o wide`                   |
 |                  | `k8s_top_pods`        | `kubectl top pods -n <ns> [--sort-by=cpu\|memory]`   |
 |                  | `k8s_top_nodes`       | `kubectl top nodes`                                  |
+|                  | `k8s_pod_previous_logs` | `kubectl logs <pod> --previous` (crashed instance)  |
+|                  | `k8s_replicasets`     | `kubectl get rs -n <ns> -o json` (rollout history)   |
+|                  | `k8s_endpoints`       | `kubectl get endpoints -n <ns> -o json`              |
+|                  | `k8s_ingress`         | `kubectl get ingress -n <ns> -o json`                |
 |                  | `k8s_hpa`             | `kubectl get hpa [<name>] -n <ns> -o json`           |
 |                  | `k8s_pvc`             | `kubectl get pvc [<name>] -n <ns> -o json`           |
 |                  | `k8s_contexts`        | `kubectl config get-contexts` (listing only — never `use-context`) |

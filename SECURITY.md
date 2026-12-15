@@ -172,9 +172,10 @@ Integration notes:
   the real provider key server-side (clients send only the capability
   token).
 
-Nothing else transmits: no telemetry, no analytics, no crash reporting,
-no auto-update phone-home. Incident files, conversations, investigations
-and audit logs stay in `~/.devops-ai-agent/`.
+Beyond the integrations in the table above, **nothing else transmits**:
+no telemetry, no analytics, no crash reporting, no auto-update
+phone-home. Incident files, conversations, investigations and audit logs
+stay in `~/.devops-ai-agent/`.
 
 ## 9. Dashboard and API security
 

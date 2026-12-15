@@ -55,6 +55,40 @@ class ToolCountAccuracyTests(unittest.TestCase):
         self.assertTrue(seen, "no tool counts found in docs — patterns "
                               "rotted; fix the test patterns")
 
+    def test_eval_scenario_count_in_prose_matches_corpus(self):
+        # README states the eval suite size; it must equal the corpus
+        from eval.run_eval import load_scenarios
+        corpus = len(load_scenarios())
+        m = re.search(
+            r"(\d+)-scenario\s+evaluation suite",
+            open(os.path.join(REPO, "README.md"), encoding="utf-8").read())
+        self.assertIsNotNone(
+            m, "README lost its evaluation-suite size reference")
+        self.assertEqual(int(m.group(1)), corpus,
+                         "README claims {m.group(1)} scenarios; the corpus "
+                         f"holds {corpus}".replace("{m.group(1)}",
+                                                   m.group(1)))
+
+    def test_readme_k8s_table_lists_every_registered_k8s_tool(self):
+        # every k8s_* tool in the registry must appear in README's
+        # Kubernetes rows — new tools must be added there, not forgotten
+        readme = open(os.path.join(REPO, "README.md"),
+                      encoding="utf-8").read()
+        for tool in get_tools():
+            if tool.name.startswith("k8s_"):
+                self.assertIn(f"`{tool.name}`", readme,
+                              f"{tool.name} is registered but missing from "
+                              "README's Kubernetes tool table")
+
+    def test_audit_path_is_not_split_across_lines(self):
+        # "~/.devops-ai-agent/\n  audit.jsonl" reads as a wrong path when
+        # copied; the path must stay on one line
+        readme = open(os.path.join(REPO, "README.md"), encoding="utf-8").read()
+        self.assertNotIn(
+            ".devops-ai-agent/\n  audit.jsonl", readme,
+            "the audit path is split across lines — keep it on one line")
+        self.assertIn("audit.jsonl", readme)
+
     def test_domain_counts_match_registry_taxonomy(self):
         seen = False
         pattern = re.compile(
