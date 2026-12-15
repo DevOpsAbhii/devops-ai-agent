@@ -8,7 +8,33 @@ automatically when its `vX.Y.Z` tag is pushed (see
 
 ## [Unreleased]
 
-(none)
+### Added
+- **Investigation breadth (Kubernetes):** `k8s_replicasets` (rollout
+  history — stalled rollouts show the new RS at 0 ready replicas),
+  `k8s_endpoints` (the actual backends behind a Service — empty subsets
+  decodes "connection refused" instantly), `k8s_ingress` (routing/TLS).
+  The RCA engine gained service-no-endpoints and
+  rollout-stalled-replicaset verdicts; `rca_deployment_investigate`
+  collects ReplicaSets, Endpoints and Ingress alongside the Deployment.
+- **Token/cost accounting:** every model response that reports usage is
+  accumulated (`agent.usage`), including streaming final usage chunks
+  (no request-format changes — incompatible gateways simply report 0);
+  `/usage` in the CLI and a dashboard panel expose it; structured logs
+  carry per-round latency and tokens.
+- **Investigation cancellation:** `agent.cancel_requested` /
+  `POST /api/cancel` stops the running exchange between rounds with an
+  explicit error.
+- **Gateway hardening** (proxy/): token rotation grace
+  (`PROXY_API_TOKENS_PREVIOUS`), instant client revocation
+  (`REVOKED_CLIENT_TOKENS` — constant-time checks, 401 distinguishes
+  revoked from invalid without leaking token values), and a request
+  body cap (`MAX_BODY_BYTES`, default 2 MiB → 413).
+- **Docs accuracy gate:** tests parse the hand-written docs and FAIL
+  when a tool count no longer matches the registry (the 58/61/76/81
+  drift class); the PDF generators now derive counts from the registry
+  at generation time.
+- Eval corpus grows to 42 scenarios (service endpoints, rollout-stall
+  ReplicaSets, negative controls). 341 tests passing.
 
 ## [0.4.0] — 2026-12-14
 

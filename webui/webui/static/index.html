@@ -273,6 +273,7 @@
     <h2 style="margin-top:18px">Alerts</h2><div id="alertsbody"></div>
     <h2 style="margin-top:18px">Incidents</h2><div id="incidentsbody"></div>
     <h2 style="margin-top:18px">Recent tool runs</h2><div id="auditbody"></div>
+    <h2 style="margin-top:18px">Session usage</h2><div id="usagebody"></div>
   </div>
 </main>
 <script>
@@ -428,6 +429,14 @@ async function refreshSrePanel() {
             `<span class="chip">${esc(x.root_cause_category || "unknown")}` +
             `</span>${x.outcome ? `<span class="chip confirmed">${esc(x.outcome)}</span>` : ""}</div>`
           ).join("");
+    const u = await (await fetch("/api/usage")).json();
+    document.getElementById("usagebody").innerHTML =
+      `<div class="ev">requests: <b>${u.usage.requests}</b> · ` +
+      `prompt: <b>${u.usage.prompt_tokens.toLocaleString()}</b> · ` +
+      `completion: <b>${u.usage.completion_tokens.toLocaleString()}</b><br>` +
+      `total tokens: <b>${u.usage.total_tokens.toLocaleString()}</b> ` +
+      `<span style="opacity:.7">(counted from model responses that ` +
+      `report usage)</span></div>`;
     const aud = await (await fetch("/api/audit")).json();
     document.getElementById("auditbody").innerHTML = aud.total === 0
       ? '<span class="chip">no tool runs yet</span>'

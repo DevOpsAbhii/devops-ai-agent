@@ -1,0 +1,88 @@
+"""Documentation accuracy: feature counts must match the actual registry.
+
+The tool count drifted historically (58 → 61 → 76 → 81) while prose kept
+stale numbers. The registry is the source of truth: these tests parse the
+hand-written docs and FAIL when a count no longer matches reality, so the
+next drift is caught by CI instead of by readers.
+"""
+
+import os
+import re
+import unittest
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+import agent.agent  # noqa: F401,E402 — registers every tool
+from tools.registry import get_tools  # noqa: E402
+
+
+def _count() -> int:
+    return len(get_tools())
+
+
+class ToolCountAccuracyTests(unittest.TestCase):
+    """Every tool count printed in prose must equal the live registry."""
+
+    _COUNT_PATTERNS = (
+        # README: "has **81 real, read-only tools**"
+        (os.path.join(REPO, "README.md"),
+         re.compile(r"(\d+)\s+real, read-only tools")),
+        # INTEGRATION.md: "All 81 read-only tools work standalone"
+        (os.path.join(REPO, "INTEGRATION.md"),
+         re.compile(r"All\s+(\d+)\s+read-only tools")),
+        # GETTING_STARTED: any "N read-only" mention
+        (os.path.join(REPO, "GETTING_STARTED.md"),
+         re.compile(r"(\d+)\s+(?:real,\s*)?read-only tools")),
+    )
+
+    def test_hand_written_counts_match_registry(self):
+        seen = False
+        for path, pattern in self._COUNT_PATTERNS:
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            for m in pattern.finditer(text):
+                seen = True
+                claimed = int(m.group(1))
+                self.assertEqual(
+                    claimed, _count(),
+                    f"{os.path.basename(path)} claims {claimed} tools; the "
+                    f"registry registers {_count()} — update the docs or "
+                    "the registry")
+        self.assertTrue(seen, "no tool counts found in docs — patterns "
+                              "rotted; fix the test patterns")
+
+    def test_registry_count_is_deterministic(self):
+        # repeated reads (not reloads — tools self-register once) are stable
+        self.assertEqual(len(get_tools()), _count())
+        self.assertEqual(len(get_tools()), _count())
+
+    def test_no_stale_references_to_old_counts(self):
+        stale = re.compile(r"\b(58|61|70|76)\s+(?:real,\s*)?read-only tools\b")
+        for name in ("README.md", "INTEGRATION.md", "GETTING_STARTED.md",
+                     "USAGE_GUIDE.md", "webui/README.md"):
+            path = os.path.join(REPO, name)
+            with open(path, encoding="utf-8") as fh:
+                for i, line in enumerate(fh, 1):
+                    m = stale.search(line)
+                    if m:
+                        self.fail(f"{name}:{i} still claims "
+                                  f"{m.group(1)} tools")
+
+
+class WebUiCountTests(unittest.TestCase):
+    """The dashboard badge counts what it actually offers."""
+
+    def test_mode_list_counts_match(self):
+        from agent.modes import MODES, tools_for_mode
+        from tools.registry import get_tools
+        all_tools = get_tools()
+        for mode, spec in MODES.items():
+            active = tools_for_mode(mode, all_tools)
+            if spec["tool_prefixes"] is None:
+                self.assertEqual(len(active), len(all_tools))
+            else:
+                self.assertLessEqual(len(active), len(all_tools))
+
+
+if __name__ == "__main__":
+    unittest.main()

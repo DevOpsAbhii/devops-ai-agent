@@ -245,6 +245,19 @@ def register_alertmanager_endpoints(app, agent, agent_lock) -> None:
             records = []
         return {"total": len(records), "recent": records[-50:]}
 
+    @app.get("/api/usage")
+    async def usage():
+        """Session token/latency accounting for the dashboard."""
+        u = agent.usage
+        return {"usage": u}
+
+    @app.post("/api/cancel")
+    async def cancel():
+        """Ask the RUNNING exchange to stop between rounds (best-effort:
+        the agent checks the flag before every model call and tool batch)."""
+        agent.cancel_requested.set()
+        return {"ok": True, "message": "cancellation requested"}
+
     @app.get("/api/incidents")
     async def incidents():
         # The store is file-based; read it directly (newest first).

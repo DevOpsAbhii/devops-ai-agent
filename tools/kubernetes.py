@@ -371,6 +371,45 @@ def _k8s_pvc(args: dict) -> str:
     return read_command_output(argv, timeout=_TIMEOUT_S)
 
 
+def _k8s_replicasets(args: dict) -> str:
+    namespace = _namespace(args)
+    name = args.get("name")
+    if name is not None:
+        _check_name(name, "replicaset")
+        argv = ("kubectl", "get", "rs", name, "-n", namespace, "-o", "json",
+                "--request-timeout=10")
+    else:
+        argv = ("kubectl", "get", "rs", "-n", namespace, "-o", "json",
+                "--request-timeout=10")
+    return read_command_output(argv, timeout=_TIMEOUT_S)
+
+
+def _k8s_endpoints(args: dict) -> str:
+    namespace = _namespace(args)
+    name = args.get("name")
+    if name is not None:
+        _check_name(name, "endpoints")
+        argv = ("kubectl", "get", "endpoints", name, "-n", namespace,
+                "-o", "json", "--request-timeout=10")
+    else:
+        argv = ("kubectl", "get", "endpoints", "-n", namespace, "-o", "json",
+                "--request-timeout=10")
+    return read_command_output(argv, timeout=_TIMEOUT_S)
+
+
+def _k8s_ingress(args: dict) -> str:
+    namespace = _namespace(args)
+    name = args.get("name")
+    if name is not None:
+        _check_name(name, "ingress")
+        argv = ("kubectl", "get", "ingress", name, "-n", namespace,
+                "-o", "json", "--request-timeout=10")
+    else:
+        argv = ("kubectl", "get", "ingress", "-n", namespace, "-o", "json",
+                "--request-timeout=10")
+    return read_command_output(argv, timeout=_TIMEOUT_S)
+
+
 def _k8s_contexts(args: dict) -> str:
     # Local kubeconfig read — no cluster API, so no request timeout needed.
     return read_command_output(("kubectl", "config", "get-contexts"))
@@ -498,6 +537,86 @@ K8S_CONTEXTS = Tool(
     executor=_k8s_contexts,
 )
 
+K8S_REPLICASETS = Tool(
+    name="k8s_replicasets",
+    description=(
+        "Fetch ReplicaSets in a namespace as JSON (kubectl get rs): per RS "
+        "the desired/ready/available replicas and the revision annotation. "
+        "This is the ROLLOUT HISTORY: a stalled rollout shows the new RS at "
+        "0 ready replicas while the old one still serves; scaling decisions "
+        "and rollback evidence live here. Pass 'name' for one ReplicaSet. "
+        "Read-only."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "name": {
+                "type": "string",
+                "description": "Optional ReplicaSet name (omit to list all).",
+            },
+            "namespace": {
+                "type": "string",
+                "description": "Namespace (default: \"default\").",
+            },
+        },
+        "additionalProperties": False,
+    },
+    executor=_k8s_replicasets,
+)
+
+K8S_ENDPOINTS = Tool(
+    name="k8s_endpoints",
+    description=(
+        "Fetch Service Endpoints in a namespace as JSON (kubectl get "
+        "endpoints): the ACTUAL pod IPs behind each Service. A Service with "
+        "no subsets (or empty addresses) has NO ready backends — the single "
+        "most common cause of 'connection refused / no route to host' "
+        "against a service name: selector mismatch or all pods unready. "
+        "Pass 'name' for one Service's endpoints. Read-only."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "name": {
+                "type": "string",
+                "description": "Optional Service name (omit to list all).",
+            },
+            "namespace": {
+                "type": "string",
+                "description": "Namespace (default: \"default\").",
+            },
+        },
+        "additionalProperties": False,
+    },
+    executor=_k8s_endpoints,
+)
+
+K8S_INGRESS = Tool(
+    name="k8s_ingress",
+    description=(
+        "Fetch Ingresses in a namespace as JSON (kubectl get ingress): "
+        "hosts, rules and backend service names/ports, TLS state, and the "
+        "ingress class. Use for 'why doesn't the hostname route to my "
+        "service' and TLS configuration questions. Pass 'name' for one "
+        "Ingress. Read-only."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "name": {
+                "type": "string",
+                "description": "Optional Ingress name (omit to list all).",
+            },
+            "namespace": {
+                "type": "string",
+                "description": "Namespace (default: \"default\").",
+            },
+        },
+        "additionalProperties": False,
+    },
+    executor=_k8s_ingress,
+)
+
 register(K8S_POD_STATUS)
 register(K8S_POD_LOGS)
 register(K8S_POD_PREVIOUS_LOGS)
@@ -510,4 +629,7 @@ register(K8S_TOP_PODS)
 register(K8S_TOP_NODES)
 register(K8S_HPA)
 register(K8S_PVC)
+register(K8S_REPLICASETS)
+register(K8S_ENDPOINTS)
+register(K8S_INGRESS)
 register(K8S_CONTEXTS)

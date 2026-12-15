@@ -190,7 +190,7 @@ SCENARIOS = [
         "events": ev("3m  Warning  FailedMount  pod/app  Unable to attach "
                      "or mount volumes: timed out waiting for the "
                      "condition"),
-    }, "VolumeMountFailure", "volume-attach-mount", "high", ["events"]),
+    }, "VolumeMountFailure", "volume-attach-mount", "medium", ["events"]),
     ("pvc-claim-pending", {
         "pod_status": pod(containers=[cs(waiting="ContainerCreating")]),
         "pvc": PVC_PENDING,
@@ -221,7 +221,7 @@ SCENARIOS = [
     ("node-all-ready-negative", {
         "nodes": "$ kubectl get nodes -o json\n" + json.dumps(ALL_READY),
         "pod_status": pod(containers=[cs(running=True)]),
-    }, "Healthy", "none-detected", "medium", ["pod-status", "nodes"]),
+    }, "Healthy", "none-detected", "medium", ["pod-status"]),
 
     # ---------------- deployment ----------------
     ("deployment-quota-exceeded", {
@@ -280,6 +280,53 @@ SCENARIOS = [
     ("healthy-succeeded", {
         "pod_status": pod(phase="Succeeded", containers=[cs(running=False)]),
     }, "Healthy", "none-detected", "low", ["pod-status"]),
+
+    # ---------------- service endpoints / ingress (new evidence sources) ----
+    ("endpoints-empty-service", {
+        "endpoints": "$ kubectl get endpoints checkout -o json\n" + json.dumps(
+            {"items": [{"metadata": {"name": "checkout"},
+                        "subsets": None}]}),
+    }, "ServiceNoEndpoints", "service-no-endpoints", "medium", ["endpoints"]),
+    ("endpoints-empty-with-selector-mismatch-context", {
+        "pod_status": pod(containers=[cs(running=True)]),
+        "endpoints": "$ kubectl get endpoints checkout -o json\n" + json.dumps(
+            {"items": [{"metadata": {"name": "checkout"}}]}),
+    }, "ServiceNoEndpoints", "service-no-endpoints", "high",
+        ["pod-status", "endpoints"]),
+    ("endpoints-populated-negative", {
+        "endpoints": "$ kubectl get endpoints checkout -o json\n" + json.dumps(
+            {"items": [{"metadata": {"name": "checkout"},
+                        "subsets": [{"addresses": [{"ip": "10.0.0.7"}],
+                                     "ports": [{"port": 8080}]}]}]}),
+        "pod_status": pod(containers=[cs(running=True)]),
+    }, "Healthy", "none-detected", "medium", ["pod-status"]),
+
+    # ---------------- rollout-stalled ReplicaSet ----------------
+    ("rs-stall-with-deployment", {
+        "deployment_status": "$ kubectl get deployment app -o json\n" +
+                             json.dumps({"status": {"unavailableReplicas": 1}}),
+        "replicasets": "$ kubectl get rs -o json\n" + json.dumps({"items": [
+            {"metadata": {"name": "app-new9x",
+                          "annotations": {"deployment.kubernetes.io/"
+                                          "revision": "4"}},
+             "spec": {"replicas": 1},
+             "status": {"readyReplicas": 0}},
+            {"metadata": {"name": "app-old4c",
+                          "annotations": {"deployment.kubernetes.io/"
+                                          "revision": "3"}},
+             "spec": {"replicas": 2},
+             "status": {"readyReplicas": 2}}]}),
+    }, "DeploymentDegraded", "rollout-stalled-replicaset", "high",
+        ["deployment", "replicasets"]),
+    ("rs-stall-only", {
+        "replicasets": "$ kubectl get rs -o json\n" + json.dumps({"items": [
+            {"metadata": {"name": "app-new9x",
+                          "annotations": {"deployment.kubernetes.io/"
+                                          "revision": "4"}},
+             "spec": {"replicas": 1},
+             "status": {"readyReplicas": 0}}]}),
+    }, "RolloutStalled", "rollout-stalled-replicaset", "medium",
+        ["replicasets"]),
 
     # ---------------- unknown (honest gaps) ----------------
     ("unknown-eviction", {

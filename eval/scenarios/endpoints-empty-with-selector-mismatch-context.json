@@ -1,0 +1,16 @@
+{
+ "name": "endpoints-empty-with-selector-mismatch-context",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Running\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 0, \"state\": {\"running\": {\"startedAt\": \"2026-12-14T09:00:00Z\"}}}]}}",
+  "endpoints": "$ kubectl get endpoints checkout -o json\n{\"items\": [{\"metadata\": {\"name\": \"checkout\"}}]}"
+ },
+ "expect": {
+  "failure_mode": "ServiceNoEndpoints",
+  "root_cause_category": "service-no-endpoints",
+  "confidence_min": "high",
+  "evidence_must_cite": [
+   "pod-status",
+   "endpoints"
+  ]
+ }
+}

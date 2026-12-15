@@ -77,6 +77,7 @@ COMMAND_ALIASES = {
     "/general": "/general",
     "/mode": "/mode",
     "/modes": "/mode",
+    "/usage": "/usage",
 }
 
 
@@ -130,6 +131,16 @@ def handle_command(text: str, agent: DevOpsAgent) -> str | None:
             f"Available modes:\n{mode_list_text()}\n"
             "Switch: /mode <name> (or just /devops, /system)."
         )
+    if canonical == "/usage":
+        u = agent.usage
+        return (
+            f"Session model usage:\n"
+            f"  requests: {u['requests']}\n"
+            f"  prompt tokens: {u['prompt_tokens']:,}\n"
+            f"  completion tokens: {u['completion_tokens']:,}\n"
+            f"  total tokens: {u['total_tokens']:,}\n"
+            f"Costs depend on the backend's pricing; tokens are counted "
+            f"from every model response that reports usage.")
     if canonical == "/help":
         tool_count = len(agent.tools)
         return (
@@ -142,6 +153,7 @@ def handle_command(text: str, agent: DevOpsAgent) -> str | None:
             "  /conversations           list saved conversations\n"
             "  /newchat                 start a fresh conversation (/new)\n"
             "  /approvals               approval-gate audit trail\n"
+            "  /usage                   token/latency accounting for this session\n"
             f"  /model [<name>]          show or switch the model\n"
             "Modes:\n"
             "  /devops                  infrastructure investigation mode (default)\n"

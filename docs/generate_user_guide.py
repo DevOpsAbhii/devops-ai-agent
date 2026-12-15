@@ -10,6 +10,14 @@ time:
 """
 
 import datetime
+import os as _os
+import sys as _sys
+_ROOT = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+if _ROOT not in _sys.path:
+    _sys.path.insert(0, _ROOT)
+import agent.agent as _agent_reg  # noqa: E402
+from tools.registry import get_tools as _get_tools  # noqa: E402
+TOOL_COUNT = len(_get_tools())
 import os
 from xml.sax.saxutils import escape
 

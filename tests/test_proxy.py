@@ -215,3 +215,76 @@ class GatewayTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GatewayHardeningTests(unittest.TestCase):
+    """Token rotation, revocation, and payload caps (gateway hardening)."""
+
+    def _make_client(self, **env):
+        os.environ.update(env)
+        self.addCleanup(lambda: [os.environ.pop(k, None)
+                                 for k in env])
+        app = gateway.create_app()
+        client = TestClient(app)
+        client.__enter__()                 # run lifespan: app.state.http
+        self.addCleanup(client.__exit__, None, None, None)
+        self.addCleanup(lambda: [os.environ.pop(k, None) for k in env])
+        return client
+
+    def _headers(self, token):
+        return {"Authorization": f"Bearer {token}",
+                "Content-Type": "application/json"}
+
+    def test_current_token_still_works(self):
+        client = self._make_client(
+            MODELGO_API_KEY="sk-test",
+            PROXY_API_TOKEN="tok-current",
+            PROXY_API_TOKENS_PREVIOUS="tok-old",
+            REVOKED_CLIENT_TOKENS="tok-leaked",
+        )
+        r = client.post("/v1/chat/completions", json={"messages": []},
+                        headers=self._headers("tok-current"))
+        self.assertNotEqual(r.status_code, 401)
+
+    def test_previous_rotation_token_accepted(self):
+        client = self._make_client(
+            MODELGO_API_KEY="sk-test",
+            PROXY_API_TOKEN="tok-current",
+            PROXY_API_TOKENS_PREVIOUS="tok-old",
+        )
+        r = client.post("/v1/chat/completions", json={"messages": []},
+                        headers=self._headers("tok-old"))
+        self.assertNotEqual(r.status_code, 401)
+
+    def test_revoked_token_rejected_with_revoked_message(self):
+        client = self._make_client(
+            MODELGO_API_KEY="sk-test",
+            PROXY_API_TOKEN="tok-current",
+            REVOKED_CLIENT_TOKENS="tok-leaked",
+        )
+        r = client.post("/v1/chat/completions", json={"messages": []},
+                        headers=self._headers("tok-leaked"))
+        self.assertEqual(r.status_code, 401)
+        self.assertIn("revoked", r.json()["error"]["message"])
+
+    def test_unknown_token_rejected_without_revoked_hint(self):
+        client = self._make_client(
+            MODELGO_API_KEY="sk-test",
+            PROXY_API_TOKEN="tok-current",
+            REVOKED_CLIENT_TOKENS="tok-leaked",
+        )
+        r = client.post("/v1/chat/completions", json={"messages": []},
+                        headers=self._headers("totally-unknown"))
+        self.assertEqual(r.status_code, 401)
+        self.assertNotIn("revoked", r.json()["error"]["message"].lower())
+
+    def test_oversized_body_rejected_before_upstream(self):
+        client = self._make_client(
+            MODELGO_API_KEY="sk-test",
+            PROXY_API_TOKEN="tok-current",
+            MAX_BODY_BYTES="64",
+        )
+        r = client.post("/v1/chat/completions",
+                        json={"messages": ["x" * 200]},
+                        headers=self._headers("tok-current"))
+        self.assertEqual(r.status_code, 413)

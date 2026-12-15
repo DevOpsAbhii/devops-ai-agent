@@ -1,0 +1,14 @@
+{
+ "name": "rs-stall-only",
+ "evidence": {
+  "replicasets": "$ kubectl get rs -o json\n{\"items\": [{\"metadata\": {\"name\": \"app-new9x\", \"annotations\": {\"deployment.kubernetes.io/revision\": \"4\"}}, \"spec\": {\"replicas\": 1}, \"status\": {\"readyReplicas\": 0}}]}"
+ },
+ "expect": {
+  "failure_mode": "RolloutStalled",
+  "root_cause_category": "rollout-stalled-replicaset",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "replicasets"
+  ]
+ }
+}

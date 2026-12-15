@@ -27,6 +27,7 @@ exits; the delegates below expose resume/list/store-location to the CLI.
 
 import os
 import random
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -244,6 +245,18 @@ class DevOpsAgent:
         # Tools the model may call this session (read-only by construction).
         self.tools = get_tools()
 
+        # Token/cost accounting (objective: track model latency, tokens and
+        # costs). Accumulated from every model response that carries usage;
+        # streaming providers that send a usage-only final chunk are captured
+        # too — no request-format changes, so incompatible gateways are
+        # unaffected (the fields simply stay 0).
+        self.usage: dict = {"requests": 0, "prompt_tokens": 0,
+                            "completion_tokens": 0, "total_tokens": 0}
+        # Operator cancellation: set this Event to stop the RUNNING
+        # exchange between rounds (checked before every model call and
+        # every tool batch). Cleared automatically at the start of ask().
+        self.cancel_requested = threading.Event()
+
     def set_mode(self, name: str) -> str:
         """Switch the mode gate; return the confirmation text to print.
 
@@ -305,6 +318,7 @@ class DevOpsAgent:
             return canned
 
         self.messages.append({"role": "user", "content": message})
+        self.cancel_requested.clear()
         reply = self._complete(
             stream=stream,
             deadline=(time.monotonic() + budget_seconds)
@@ -450,6 +464,10 @@ class DevOpsAgent:
                     f"investigation budget expired after {iteration} "
                     f"model round(s) (over by {budget}s); raise "
                     "DEVOPSIQ_BUDGET_SECONDS or narrow the question")
+            if self.cancel_requested.is_set():
+                raise RuntimeError(
+                    "investigation cancelled by operator after "
+                    f"{iteration} model round(s)")
             log_event("model_round", iteration=iteration)
             request: dict = {"model": self.model, "messages": self.messages}
             # Modes gate the surface: the active mode decides which tool
@@ -458,11 +476,20 @@ class DevOpsAgent:
             if active_tools:
                 request["tools"] = [tool.schema() for tool in active_tools]
 
+            call_started = time.perf_counter()
             response = self._call_model(request, stream=stream)
             message = (
                 _consume_stream(response) if stream
                 else response.choices[0].message
             )
+            self._record_usage(getattr(response, "usage", None)
+                               if not stream
+                               else getattr(message, "usage", None))
+            log_event("model_round_done", iteration=iteration,
+                      duration_ms=round(
+                          (time.perf_counter() - call_started) * 1000, 1),
+                      prompt_tokens=self.usage["prompt_tokens"],
+                      completion_tokens=self.usage["completion_tokens"])
 
             if not message.tool_calls:
                 content = message.content
@@ -500,6 +527,21 @@ class DevOpsAgent:
         raise RuntimeError(
             f"The model did not finish after {MAX_TOOL_ITERATIONS} tool-use turns."
         )
+
+    def _record_usage(self, usage) -> None:
+        """Accumulate token usage from a model response (may be None)."""
+        if usage is None:
+            return
+        try:
+            self.usage["requests"] += 1
+            self.usage["prompt_tokens"] += getattr(usage, "prompt_tokens",
+                                                   0) or 0
+            self.usage["completion_tokens"] += getattr(
+                usage, "completion_tokens", 0) or 0
+            self.usage["total_tokens"] += getattr(usage, "total_tokens",
+                                                  0) or 0
+        except (AttributeError, TypeError):
+            pass
 
     def _call_model(self, request: dict, stream: bool = False):
         """One model call with bounded retries on transient failures.
@@ -539,9 +581,13 @@ def _consume_stream(stream) -> object:
     content_parts: list[str] = []
     calls: dict[int, dict] = {}
     next_index = 0
+    usage_captured = None
     for chunk in stream:
         choices = getattr(chunk, "choices", None)
         if not choices:
+            u = getattr(chunk, "usage", None)
+            if u is not None:
+                usage_captured = u  # usage-only final chunk (streaming)
             continue  # keep-alive / final usage chunks carry no delta
         delta = choices[0].delta
         text = getattr(delta, "content", None)
@@ -581,6 +627,7 @@ def _consume_stream(stream) -> object:
     return SimpleNamespace(
         content=content or None,
         tool_calls=tool_calls or None,
+        usage=usage_captured,
     )
 
 

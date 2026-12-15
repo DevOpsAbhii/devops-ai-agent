@@ -1,0 +1,15 @@
+{
+ "name": "endpoints-populated-negative",
+ "evidence": {
+  "endpoints": "$ kubectl get endpoints checkout -o json\n{\"items\": [{\"metadata\": {\"name\": \"checkout\"}, \"subsets\": [{\"addresses\": [{\"ip\": \"10.0.0.7\"}], \"ports\": [{\"port\": 8080}]}]}]}",
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Running\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 0, \"state\": {\"running\": {\"startedAt\": \"2026-12-14T09:00:00Z\"}}}]}}"
+ },
+ "expect": {
+  "failure_mode": "Healthy",
+  "root_cause_category": "none-detected",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "pod-status"
+  ]
+ }
+}

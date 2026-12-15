@@ -450,6 +450,68 @@ def _match_volume(d, evidence, pod, pvc, nodes, deployment,
     return True
 
 
+def _match_service_endpoints(d, evidence, pod, pvc, nodes, deployment,
+                             previous_logs) -> bool:
+    """Service with NO ready backends — 'connection refused' decoded.
+
+    An Endpoints object without subsets (or with empty subsets) means no
+    pod matches the selector AND is ready. The absence itself is the
+    evidence: we cite the object's own name fragment, verbatim.
+    """
+    ep = _safe_json(evidence.get("endpoints"))
+    raw_endpoints = evidence.get("endpoints")
+    if not ep or not ep.get("items"):
+        return False
+    empty = []
+    for item in ep.get("items", []):
+        name = (item.get("metadata") or {}).get("name", "?")
+        subsets = item.get("subsets")
+        if not subsets or all(
+            not (s.get("addresses") or []) for s in subsets
+        ):
+            empty.append(name)
+    if not empty:
+        return False
+    claimed = not _claimed(d)
+    for name in empty[:3]:
+        q = _quote_raw(raw_endpoints, r'"name"\s*:\s*"' + re.escape(name)
+                       + '"')
+        if q:
+            d.cite("endpoints", q, primary=True)
+    # healthy-looking pods + empty endpoints = selector mismatch, the
+    # strongest version of this diagnosis — cite the pods' health verbatim
+    if claimed and pod:
+        q = _quote_raw(evidence.get("pod_status"),
+                       r'"phase"\s*:\s*"Running"')
+        if q:
+            d.cite("pod-status", q)
+    if claimed:
+        d.failure_mode = "ServiceNoEndpoints"
+        d.root_cause_category = "service-no-endpoints"
+        d.summary_parts.append(
+            "The Service has NO ready endpoints — every request to it "
+            "fails (connection refused / no endpoints available). Causes, "
+            "in order of likelihood: the backing pods are not Ready, the "
+            "Service selector does not match the pods' labels, or the "
+            "targetPort does not match the container port."
+        )
+        d.hypothesize("Backing pods are failing or not Ready.",
+                      "confirmed" if d.failure_mode in (
+                          "CrashLoopBackOff", "Pending", "ProbeRestartLoop",
+                      ) else "unknown",
+                      "No endpoints exist when no pod both matches the "
+                      "selector and passes readiness.")
+        d.hypothesize("The Service selector does not match the pod labels.",
+                      "unknown",
+                      "Check selector vs pod labels when pods look healthy.")
+        d.suggest("Compare the Service's selector with the pods' labels, "
+                  "and check pod readiness (rca_pod_investigate on a "
+                  "backing pod).")
+        d.needs("The Service's selector and the pods' labels to separate "
+                "readiness failure from selector mismatch.")
+    return True
+
+
 def _match_node_not_ready(d, evidence, pod, pvc, nodes, deployment,
                           previous_logs) -> bool:
     """Node conditions — NotReady / pressure."""
@@ -499,7 +561,44 @@ def _match_deployment(d, evidence, pod, pvc, nodes, deployment,
                       previous_logs) -> bool:
     """Deployment-level failures: quota, rollout stall; corroborates pod verdicts."""
     deployment_json = deployment
+    rs_json = _safe_json(evidence.get("replicasets"))
+
+    # ReplicaSet rollout-stall: the newest revision has 0 ready replicas
+    # while an older revision still serves — the classic stuck rollout.
+    rs_stall = None
+    if rs_json:
+        for item in rs_json.get("items", []):
+            spec_r = (item.get("spec") or {}).get("replicas") or 0
+            ready = ((item.get("status") or {}).get("readyReplicas")) or 0
+            name = (item.get("metadata") or {}).get("name", "?")
+            revision = ((item.get("metadata") or {}).get("annotations")
+                        or {}).get(
+                "deployment.kubernetes.io/revision", "?")
+            if spec_r and not ready:
+                rs_stall = (name, revision, spec_r)
+                break
+    if rs_stall:
+        raw_rs = evidence.get("replicasets")
+        q = _quote_raw(raw_rs, r'"readyReplicas"\s*:\s*0|"name"\s*:\s*"'
+                       + re.escape(rs_stall[0]) + '"')
+        if q:
+            d.cite("replicasets", q, primary=True)
+        q = _quote_raw(raw_rs, r'"deployment.kubernetes.io/revision"\s*:\s*"'
+                       + re.escape(rs_stall[1]) + '"')
+        if q:
+            d.cite("replicasets", q)
     if not deployment_json:
+        if rs_stall and not _claimed(d):
+            d.failure_mode = "RolloutStalled"
+            d.root_cause_category = "rollout-stalled-replicaset"
+            d.summary_parts.append(
+                "The rollout is stuck: the new ReplicaSet "
+                f"({rs_stall[0]}, revision {rs_stall[1]}) has 0 ready "
+                "replicas while an older revision still serves traffic — "
+                "the pods it creates are failing; run rca_pod_investigate "
+                "on one."
+            )
+            return True
         return False
     status = deployment_json.get("status") or {}
     unavailable = status.get("unavailableReplicas")
@@ -511,7 +610,8 @@ def _match_deployment(d, evidence, pod, pvc, nodes, deployment,
         c.get("type") == "Available" and c.get("status") == "False"
         for c in conditions
     )
-    if unavailable is None and not quota_events and not available_false:
+    if (unavailable is None and not quota_events and not available_false
+            and not rs_stall):
         return False
     claimed = not _claimed(d)
     if quota_events:
@@ -537,6 +637,16 @@ def _match_deployment(d, evidence, pod, pvc, nodes, deployment,
                 "exhausted."
             )
             d.suggest("Raise the ResourceQuota or reduce requests/replicas.")
+        elif rs_stall:
+            d.root_cause_category = "rollout-stalled-replicaset"
+            d.summary_parts.append(
+                "The rollout is stuck: the new ReplicaSet "
+                f"({rs_stall[0]}, revision {rs_stall[1]}) has 0 ready "
+                "replicas while an older revision still serves — the pods "
+                "it creates fail; run rca_pod_investigate on one."
+            )
+            d.suggest("Read the failing pod's RCA (rca_pod_investigate) — "
+                      "the Deployment is only the messenger.")
         else:
             d.root_cause_category = "rollout-degraded"
             d.summary_parts.append(
@@ -669,6 +779,7 @@ SIGNATURES = (
     _match_image_pull,
     _match_volume,
     _match_pending,
+    _match_service_endpoints,
     _match_node_not_ready,
     _match_deployment,
     _match_crashloop,

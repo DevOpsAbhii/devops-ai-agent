@@ -23,13 +23,16 @@ from tools.base import Tool
 from tools.kubernetes import (
     _check_name,
     _k8s_deployment_status,
+    _k8s_endpoints,
     _k8s_events,
+    _k8s_ingress,
     _namespace,
     _k8s_pod_logs,
     _k8s_pod_previous_logs,
     _k8s_pod_status,
     _k8s_pods,
     _k8s_pvc,
+    _k8s_replicasets,
     _k8s_top_pods,
 )
 from tools.rca import _safe_json, diagnose, render_diagnosis
@@ -187,6 +190,9 @@ def _rca_deployment_investigate(args: dict) -> str:
          {"deployment": deployment, "namespace": namespace}),
         ("events", _k8s_events, {"namespace": namespace,
                                  "involving": deployment}),
+        ("replicasets", _k8s_replicasets, {"namespace": namespace}),
+        ("endpoints", _k8s_endpoints, {"namespace": namespace}),
+        ("ingress", _k8s_ingress, {"namespace": namespace}),
         ("pods", _k8s_pods, {"namespace": namespace}),
     ]
     for key, fn, a in steps:
@@ -197,6 +203,8 @@ def _rca_deployment_investigate(args: dict) -> str:
     result = diagnose({
         "deployment_status": evidence.get("deployment_status"),
         "events": evidence.get("events"),
+        "replicasets": evidence.get("replicasets"),
+        "endpoints": evidence.get("endpoints"),
     })
     report = [
         f"RCA for Deployment {deployment} (namespace {namespace}) — "

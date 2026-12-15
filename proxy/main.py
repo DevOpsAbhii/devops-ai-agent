@@ -26,6 +26,8 @@ Run in Docker: see proxy/Dockerfile and the deploy notes in proxy/README.md.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
 import time
 from collections import defaultdict, deque
@@ -103,6 +105,31 @@ def create_app() -> FastAPI:
     ).rstrip("/")
     server_key = os.getenv("MODELGO_API_KEY", "")
     client_token = os.getenv("PROXY_API_TOKEN", "")
+
+    # Token rotation + revocation (gateway hardening):
+    # - PROXY_API_TOKENS_PREVIOUS  — comma-separated still-valid tokens
+    #   from the last rotation (grace window for clients that have not
+    #   updated yet);
+    # - REVOKED_CLIENT_TOKENS      — comma-separated tokens that are
+    #   REFUSED even if they match an otherwise-valid token (a leaked
+    #   credential is cut off the moment it is noticed, without waiting
+    #   for rotation to propagate).
+    # Valid = current or previous, minus revoked. Comparison is
+    # constant-time per candidate (secrets should not be compared with ==).
+    previous_tokens = {
+        t.strip() for t in
+        os.getenv("PROXY_API_TOKENS_PREVIOUS", "").split(",") if t.strip()
+    }
+    revoked_tokens = {
+        t.strip() for t in
+        os.getenv("REVOKED_CLIENT_TOKENS", "").split(",") if t.strip()
+    }
+    valid_tokens = ({client_token} | previous_tokens) - revoked_tokens \
+        if client_token else set()
+
+    # Abuse guard: an oversized request body is refused before any
+    # processing (MAX_BODY_BYTES, default 2 MiB — chat requests are small).
+    max_body = int(os.getenv("MAX_BODY_BYTES", str(2 * 1024 * 1024)))
     limit = max(1, int(os.getenv("RATE_LIMIT_PER_MIN", "30")))
     timeout = httpx.Timeout(
         float(os.getenv("UPSTREAM_TIMEOUT", "300")), connect=10.0
@@ -132,10 +159,29 @@ def create_app() -> FastAPI:
             )
         if client_token:
             auth = request.headers.get("authorization", "")
-            if auth != f"Bearer {client_token}":
-                return _json_error(
-                    401, "Invalid or missing client token."
+            provided = auth[7:] if auth.startswith("Bearer ") else ""
+            if not provided or not any(
+                hmac.compare_digest(
+                    hashlib.sha256(provided.encode()).digest(),
+                    hashlib.sha256(t.encode()).digest())
+                for t in valid_tokens
+            ):
+                revoked = provided and any(
+                    hmac.compare_digest(
+                        hashlib.sha256(provided.encode()).digest(),
+                        hashlib.sha256(t.encode()).digest())
+                    for t in revoked_tokens if t
                 )
+                return _json_error(
+                    401,
+                    "Client token has been revoked."
+                    if revoked else "Invalid or missing client token.",
+                )
+        body = await request.body()
+        if len(body) > max_body:
+            return _json_error(
+                413, f"Request body exceeds {max_body} bytes."
+            )
         wait = limiter.check(_client_ip(request))
         if wait is not None:
             return _json_error(

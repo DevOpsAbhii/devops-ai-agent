@@ -1,0 +1,14 @@
+{
+ "name": "endpoints-empty-service",
+ "evidence": {
+  "endpoints": "$ kubectl get endpoints checkout -o json\n{\"items\": [{\"metadata\": {\"name\": \"checkout\"}, \"subsets\": null}]}"
+ },
+ "expect": {
+  "failure_mode": "ServiceNoEndpoints",
+  "root_cause_category": "service-no-endpoints",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "endpoints"
+  ]
+ }
+}

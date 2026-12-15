@@ -1,0 +1,16 @@
+{
+ "name": "rs-stall-with-deployment",
+ "evidence": {
+  "deployment_status": "$ kubectl get deployment app -o json\n{\"status\": {\"unavailableReplicas\": 1}}",
+  "replicasets": "$ kubectl get rs -o json\n{\"items\": [{\"metadata\": {\"name\": \"app-new9x\", \"annotations\": {\"deployment.kubernetes.io/revision\": \"4\"}}, \"spec\": {\"replicas\": 1}, \"status\": {\"readyReplicas\": 0}}, {\"metadata\": {\"name\": \"app-old4c\", \"annotations\": {\"deployment.kubernetes.io/revision\": \"3\"}}, \"spec\": {\"replicas\": 2}, \"status\": {\"readyReplicas\": 2}}]}"
+ },
+ "expect": {
+  "failure_mode": "DeploymentDegraded",
+  "root_cause_category": "rollout-stalled-replicaset",
+  "confidence_min": "high",
+  "evidence_must_cite": [
+   "deployment",
+   "replicasets"
+  ]
+ }
+}

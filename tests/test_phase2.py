@@ -100,6 +100,9 @@ class ToolContractTests(unittest.TestCase):
                 "gh_workflows",
                 # Kubernetes depth (Phase 8)
                 "k8s_pods",
+                "k8s_replicasets",
+                "k8s_endpoints",
+                "k8s_ingress",
                 "k8s_top_pods",
                 "k8s_top_nodes",
                 "k8s_hpa",
