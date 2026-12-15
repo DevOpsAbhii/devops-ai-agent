@@ -8,6 +8,23 @@ automatically when its `vX.Y.Z` tag is pushed (see
 
 ## [Unreleased]
 
+### Fixed
+- **Synchronization pass:** documentation counts fully synchronized with
+  the registry (84 tools / 16 domains) — stale 61/81 library references
+  reworded count-free; README now reflects the 52-scenario evaluation
+  suite and the ReplicaSets/Endpoints/Ingress investigation capabilities.
+- **CI runs the same security tests as local dev:** the release pipeline
+  installs the webui test dependencies (fastapi/uvicorn/httpx) and runs
+  the alertmanager + security suites explicitly — they were previously
+  skipped in CI (agent-only install), which was a blind spot.
+- **Integration test for the new K8s tools:** rca_deployment_investigate
+  is verified to feed Endpoints evidence into the engine (stubbed
+  collectors, ServiceNoEndpoints surfaced); a regression test pins
+  multi-container citations to the CRASHING container's own JSON window.
+- **SECURITY.md:** the external-communication table now details New
+  Relic, cloud CLIs (credential-chain behavior), and Trivy (CVE-DB
+  downloads) with their data flows and truncation guarantees.
+
 ### Added
 - **Investigation breadth (Kubernetes):** `k8s_replicasets` (rollout
   history — stalled rollouts show the new RS at 0 ready replicas),

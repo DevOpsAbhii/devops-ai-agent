@@ -102,14 +102,18 @@ Today the agent:
 - runs a **deterministic RCA engine** (`tools/rca.py`): one tool call
   (`rca_pod_investigate` / `rca_deployment_investigate`) collects pod
   status, current AND previous container logs, events, the owning
-  Deployment, PVC state and metrics via the read-only kubectl tools, then
+  Deployment, its ReplicaSets (rollout history), Service Endpoints,
+  Ingress, PVC state and metrics via the read-only kubectl tools, then
   matches failure signatures — OOMKilled, application errors by exit code,
   ImagePullBackOff causes (not found / auth / rate limit), probe kills,
-  Pending scheduling reasons, PVC binding, NodeNotReady, deployment quota —
+  Pending scheduling reasons, PVC binding, NodeNotReady, deployment
+  quota, rollout-stalled ReplicaSets and services with no ready
+  endpoints —
   and returns a verdict whose every claim cites verbatim evidence, with
   hypotheses (confirmed/refuted), evidence-derived confidence, and honest
-  "unknown" verdicts when evidence is insufficient (37-scenario evaluation
-  suite in `eval/` guards the accuracy).
+  "unknown" verdicts when evidence is insufficient (a 52-scenario
+  evaluation suite in `eval/` guards the accuracy — failure modes,
+  ambiguous evidence and false-positive controls).
 - **redacts secrets** from every tool result before the model sees it
   (API keys, tokens, passwords, private keys, connection strings — typed
   markers, field names preserved) and treats tool output as untrusted
@@ -573,7 +577,7 @@ The gateway holds the ModelGo key server-side, so a fresh install has
 nothing to configure — questions, record commands, and the tool layer all
 work out of the box. Two paths are still deliberately key-free:
 
-- **The whole 61-tool layer** via the Python library, with no model at all
+- **The whole read-only tool layer** via the Python library, with no model at all
   (see INTEGRATION.md):
 
 ```python
@@ -806,7 +810,7 @@ handled locally and never reach the model.
   (Trusted Publishing — no token in the repo) and GHCR (amd64 + arm64) in
   parallel. **`v0.1.1` added model-less mode:** with no API key the agent
   still constructs — record commands (`/report`, `/investigations`) and the
-  61-tool layer work; only model questions exit 1 with the setup message.
+  read-only tool layer works; only model questions exit 1 with the setup message.
   Verified end-to-end against the published package.
 - **Model choice + resilient calls (v0.1.2). ✅ Done.** The model is
   set by a 4-rung ladder — `--model` flag > `/model`-saved config file

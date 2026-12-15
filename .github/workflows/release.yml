@@ -39,6 +39,14 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Offline test suite
         run: python -m unittest discover -s tests
+      # The alertmanager/webui security tests need fastapi+httpx, which are
+      # webui dev dependencies (not runtime deps of the agent CLI). Install
+      # them here explicitly so the SAME critical tests run in CI that run
+      # locally — skipping security tests in CI would be a blind spot.
+      - name: Install webui test dependencies
+        run: pip install fastapi uvicorn httpx
+      - name: Web security suite (alertmanager, headers, auth)
+        run: python -m unittest tests.test_alertmanager tests.test_security -v
       - name: RCA evaluation (regression gate)
         run: |
           python eval/run_eval.py --json > eval-report.json

@@ -185,6 +185,55 @@ class EngineFeatureTests(unittest.TestCase):
         self.assertIn("unavailable", out.lower())
         self.assertIn("missing evidence", out.lower())
 
+    def test_multi_container_citations_belong_to_the_crashing_container(self):
+        # THE correctness bug this upgrade fixed: a healthy sidecar's
+        # restartCount (0) appears first in the raw JSON; the citation
+        # must quote the CRASHING container's count (7), never the first
+        # restartCount in the document.
+        raw = '$ kubectl\n' + json.dumps({"status": {"phase": "Running",
+            "containerStatuses": [
+                {"name": "sidecar", "restartCount": 0,
+                 "state": {"running": {"startedAt": "t"}}},
+                {"name": "app", "restartCount": 7,
+                 "state": {"waiting": {"reason": "CrashLoopBackOff"}},
+                 "lastState": {"terminated": {"reason": "Error",
+                                              "exitCode": 1}}}]}})
+        verdict = diagnose({"pod_status": raw})
+        self.assertEqual(verdict["failure_mode"], "CrashLoopBackOff")
+        quotes = [e["quote"] for e in verdict["evidence"]]
+        self.assertTrue(any('"restartCount": 7' in q for q in quotes),
+                        f"citations must include the CRASHING container's "
+                        f"count: {quotes}")
+        self.assertNotIn('"restartCount": 0', "".join(quotes))
+
+    def test_rca_deployment_uses_endpoints_evidence(self):
+        # integration: the deployment RCA tool feeds Endpoints evidence to
+        # the engine — an empty-endpoints Service surfaces
+        # ServiceNoEndpoints even without a cluster (collectors stubbed).
+        from tools.registry import execute_tool as _exec
+        import tools.rca_tools as rt
+        fake_ep = '$ kubectl\n' + json.dumps({"items": [
+            {"metadata": {"name": "checkout"}, "subsets": None}]})
+        fake_dep = '$ kubectl\n' + json.dumps(
+            {"status": {"unavailableReplicas": 1}})
+        stubs = {
+            "_k8s_deployment_status": lambda a: fake_dep,
+            "_k8s_endpoints": lambda a: fake_ep,
+            "_k8s_replicasets": lambda a: '$ k\n{"items": []}',
+            "_k8s_ingress": lambda a: '$ k\n{"items": []}',
+            "_k8s_events": lambda a: "",
+            "_k8s_pods": lambda a: "",
+        }
+        saved = {n: getattr(rt, n) for n in stubs}
+        for n, fn in stubs.items():
+            setattr(rt, n, fn)
+        self.addCleanup(lambda: [setattr(rt, n, f)
+                                 for n, f in saved.items()])
+        out = _exec("rca_deployment_investigate",
+                    '{"deployment": "app", "namespace": "ns"}')
+        self.assertIn("ServiceNoEndpoints", out)
+        self.assertIn("NO ready endpoints", out)
+
     def test_rca_tool_rejects_bad_names(self):
         from tools.registry import execute_tool
         out = execute_tool("rca_pod_investigate",

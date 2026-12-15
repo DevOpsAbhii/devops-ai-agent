@@ -151,9 +151,26 @@ Everything the agent can send off-machine, exhaustively:
 | Model gateway (default) | `https://devopsiq-gateway-abhi.fly.dev/v1` | chat request: conversation history including tool output (redacted, §2) | every model call |
 | Model gateway (own key) | `https://api.modelgo.ai/v1` or `MODELGO_BASE_URL` | same | every model call |
 | Prometheus / Loki / Grafana | operator-set endpoints (`PROMETHEUS_URL`, `LOKI_URL`, `GRAFANA_URL`) | read-only query strings (PromQL/LogQL) | only when configured and the model queries |
-| New Relic | `api.newrelic.com` (+ `NEW_RELIC_API_KEY`) | NRQL queries | only when configured |
+| New Relic | `api.newrelic.com` (+ `NEW_RELIC_API_KEY`) | NerdGraph NRQL/alert queries over your account's telemetry | only when configured |
+| Cloud CLIs | AWS/GCP/Azure endpoints (per CLI config on the host) | read-only `get`/`list` API calls (identity, instances, VMs, storage) — the CLI's own credentials and region config apply | only when the model queries and the CLI is installed |
+| Trivy | image registries + CVE-DB mirrors (`ghcr.io/aquasecurity`) | the image reference; downloads the vulnerability database (hundreds of MB on first run) | only when the model scans an image |
 | Slack | `SLACK_WEBHOOK_URL` | incident name, severity, problem, RCA summary (≤1500 chars) | only after auto-investigations, only when configured |
 | Alertmanager | ← inbound `/api/alerts/webhook` | receives alert payloads (authenticated, §5) | when configured |
+
+Integration notes:
+- **New Relic** — the API key comes from the environment and is forwarded
+  as a query header; query RESULTS (resource names, telemetry values)
+  flow back as tool output and are redacted like everything else (§2).
+- **Cloud CLIs** — the agent never configures credentials itself; it
+  invokes the installed CLI, which uses the host's standard credential
+  chain. Results are truncated (8 KB cap) before reaching the model.
+- **Trivy** — the CVE-DB download is performed by Trivy itself, not by
+  the agent; the scan report is truncated and redacted like all tool
+  output.
+- **Model gateway** — the conversation (user question + tool results)
+  IS the payload; redaction (§2) is the leak barrier. The gateway holds
+  the real provider key server-side (clients send only the capability
+  token).
 
 Nothing else transmits: no telemetry, no analytics, no crash reporting,
 no auto-update phone-home. Incident files, conversations, investigations

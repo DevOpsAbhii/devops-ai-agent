@@ -253,5 +253,5 @@ issue](https://github.com/DevOpsAbhii/devops-ai-agent/issues/new?template=feedba
 ---
 
 *This guide is always current for the latest release. Deeper detail —
-architecture, the 61-tool surface, embedding as a library — lives in the
+architecture, the full read-only tool surface, embedding as a library — lives in the
 [README](README.md) and [INTEGRATION.md](INTEGRATION.md).*
