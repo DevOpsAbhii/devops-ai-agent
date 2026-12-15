@@ -108,6 +108,21 @@ _patch_seams()  # idempotent; import-time so both launch paths get the UI
 
 app = FastAPI(title="devopsiq web")
 
+
+@app.middleware("http")
+async def _security_headers(request: Request, call_next):
+    """Every response carries hardening headers. The UI has no
+    authentication — it is a localhost tool — so clickjacking/content-
+    sniffing defenses matter more than CORS (which is absent BY DEFAULT:
+    no cross-origin site can read the API because no CORS headers are
+    ever emitted)."""
+    response = await call_next(request)
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
 # Monitoring automation (Stage 6): Alertmanager webhook → dedupe/group →
 # background read-only auto-RCA → incident store (+ optional Slack push).
 # Disabled entirely until ALERTMANAGER_WEBHOOK_SECRET is set.

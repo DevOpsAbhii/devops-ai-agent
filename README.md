@@ -75,7 +75,7 @@ for it.
 Today the agent:
 - holds a conversation with **GLM 5.3** through the **bundled model gateway**
   (`proxy/`) to **ModelGo** — with no key configured on the user's machine;
-- has **84 real, read-only tools** across eighteen domains: host facts,
+- has **84 real, read-only tools** across sixteen domains: host facts,
   Kubernetes (12 tools), Linux system (9), Windows host (10),
   Docker + Compose (10), Terraform (3), Helm (3), Argo CD (2), Istio (1),
   security/Trivy (1), git/GitHub + Actions (7), cloud identity (4),

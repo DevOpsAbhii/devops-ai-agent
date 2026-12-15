@@ -13,11 +13,15 @@ import unittest
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 import agent.agent  # noqa: F401,E402 — registers every tool
-from tools.registry import get_tools  # noqa: E402
+from tools.registry import count_domains, get_tools  # noqa: E402
 
 
 def _count() -> int:
     return len(get_tools())
+
+
+def _domains() -> int:
+    return count_domains()
 
 
 class ToolCountAccuracyTests(unittest.TestCase):
@@ -50,6 +54,25 @@ class ToolCountAccuracyTests(unittest.TestCase):
                     "the registry")
         self.assertTrue(seen, "no tool counts found in docs — patterns "
                               "rotted; fix the test patterns")
+
+    def test_domain_counts_match_registry_taxonomy(self):
+        seen = False
+        pattern = re.compile(
+            r"(\d+)\s+real, read-only tools\s*\*{0,2}\s+across\s+"
+            r"([a-z]+|\d+)\s+domains")
+        word_numbers = {"eighteen": 18, "seventeen": 17, "sixteen": 16,
+                        "fifteen": 15}
+        for name in ("README.md",):
+            with open(os.path.join(REPO, name), encoding="utf-8") as fh:
+                for m in pattern.finditer(fh.read()):
+                    seen = True
+                    claimed = (word_numbers.get(m.group(2))
+                               or int(m.group(2)))
+                    self.assertEqual(claimed, _domains(),
+                                     f"{name} claims {m.group(2)} domains; "
+                                     f"the registry taxonomy has "
+                                     f"{_domains()}")
+        self.assertTrue(seen, "domain counts not found — pattern rotted")
 
     def test_registry_count_is_deterministic(self):
         # repeated reads (not reloads — tools self-register once) are stable

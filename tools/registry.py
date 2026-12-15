@@ -24,6 +24,37 @@ from tools.sanitize import redact_secrets
 _TOOLS: dict[str, Tool] = {}
 
 
+# The canonical domain taxonomy — the source of truth for "N domains" in
+# documentation (derive counts from here, never from prose).
+DOMAIN_PREFIXES: dict[str, tuple[str, ...]] = {
+    "host system": ("system_info", "sys_", "win_"),
+    "kubernetes": ("k8s_",),
+    "rca deep dives": ("rca_",),
+    "docker": ("docker_",),
+    "terraform": ("tf_",),
+    "helm": ("helm_",),
+    "argo cd": ("argocd_",),
+    "istio": ("istioctl_",),
+    "security scanning": ("trivy",),
+    "git & github": ("git_", "gh_"),
+    "cloud identity & resources": ("aws_", "gcloud_", "az_"),
+    "monitoring": ("prom_", "loki_", "grafana_"),
+    "new relic": ("newrelic",),
+    "ansible": ("ansible_",),
+    "investigation records": ("investigation_",),
+    "incident intelligence": ("incident_",),
+}
+
+
+def count_domains() -> int:
+    """Number of distinct domains with at least one registered tool."""
+    names = {t.name for t in _TOOLS.values()}
+    return sum(
+        1 for prefixes in DOMAIN_PREFIXES.values()
+        if any(n.startswith(prefixes) for n in names)
+    )
+
+
 def register(tool: Tool) -> None:
     if tool.name in _TOOLS:
         raise ValueError(f"a tool named {tool.name!r} is already registered")

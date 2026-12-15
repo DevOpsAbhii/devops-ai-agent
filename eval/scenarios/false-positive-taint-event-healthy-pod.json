@@ -1,0 +1,15 @@
+{
+ "name": "false-positive-taint-event-healthy-pod",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Running\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 0, \"state\": {\"running\": {\"startedAt\": \"2026-12-14T09:00:00Z\"}}}]}}",
+  "events": "LAST SEEN  TYPE      REASON      OBJECT           MESSAGE\n2m  Normal  TaintManager  node/worker-1  marked with taint"
+ },
+ "expect": {
+  "failure_mode": "Healthy",
+  "root_cause_category": "none-detected",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "pod-status"
+  ]
+ }
+}

@@ -167,6 +167,23 @@ class Diagnosis:
         }
 
 
+def _container_window(raw: str | None, name: str, span: int = 800) -> str:
+    """The raw-JSON window for ONE named container's status.
+
+    Multi-container pods have several restartCount/exitCode fields; a
+    bare regex would cite whichever comes FIRST (possibly a healthy
+    container's). Anchoring after the container's own "name" fragment
+    keeps every citation pinned to the container it describes. The
+    window is verbatim raw text, so quotes stay grep-able.
+    """
+    if not raw or not name:
+        return raw or ""
+    anchor = re.search(r'"name"\s*:\s*"' + re.escape(name) + '"', raw)
+    if not anchor:
+        return raw
+    return raw[anchor.start():anchor.start() + span]
+
+
 def _claimed(d: Diagnosis) -> bool:
     """False when no signature has claimed the verdict yet."""
     return d.root_cause_category != "unknown"
@@ -212,23 +229,32 @@ def _match_oomkill(d, evidence, pod, pvc, nodes, deployment,
         last = _last_terminated(cs)
         reason = (last or {}).get("reason")
         exit_code = (last or {}).get("exitCode")
+        # anchor the citation to THIS container's own JSON window
+        window = _container_window(raw_pod, cs.get("name", ""))
         if reason == "OOMKilled":
-            q = _quote_raw(raw_pod, r'"reason"\s*:\s*"OOMKilled"')
+            q = _quote_raw(window, r'"reason"\s*:\s*"OOMKilled"')
             if q:
                 d.cite("pod-status", q, primary=True)
             matched = oom_confirmed = True
         elif exit_code == 137:
-            q = _quote_raw(raw_pod, r'"exitCode"\s*:\s*137\b')
+            q = _quote_raw(window, r'"exitCode"\s*:\s*137\b')
             if q:
                 d.cite("pod-status", q)
             matched = True
-        if (cs.get("restartCount") or 0) > 0 and _waiting_reason(cs) == \
-                "CrashLoopBackOff":
-            q = _quote_raw(raw_pod, r'"restartCount"\s*:\s*\d+')
+        if (cs.get("restartCount") or 0) > 0 and _waiting_reason(cs) in (
+                "CrashLoopBackOff", "Init:CrashLoopBackOff"):
+            q = _quote_raw(window, r'"restartCount"\s*:\s*\d+')
             if q:
                 d.cite("pod-status", q, primary=True)
-    oom_events = _find_events(_events_text(evidence),
-                              "oomkilled", "memory cgroup", "out of memory")
+    oom_events = [
+        hit for hit in _find_events(
+            _events_text(evidence), "oomkilled", "memory cgroup",
+            "out of memory")
+        # only POD-scoped OOM evidence claims the verdict — host/kernel
+        # OOMs on nodes are a different incident and would otherwise be a
+        # false positive against a healthy pod
+        if "pod" in hit.lower()
+    ]
     for hit in oom_events[:3]:
         d.cite("events", hit, primary=True)
         matched = oom_confirmed = True
@@ -274,12 +300,15 @@ def _match_image_pull(d, evidence, pod, pvc, nodes, deployment,
     """ImagePullBackOff / ErrImagePull — categorize the exact pull failure."""
     reason_seen = None
     for cs in _container_statuses(pod or {}):
-        wr = _waiting_reason(cs)
+        wr_raw = _waiting_reason(cs) or ""
+        # init containers report Init:ErrImagePull / Init:ImagePullBackOff;
+        # classify as the underlying pull failure but QUOTE the raw reason
+        wr = wr_raw.split(":", 1)[1] if wr_raw.startswith("Init:") else wr_raw
         if wr in ("ImagePullBackOff", "ErrImagePull", "CreateContainerError",
                   "CreateContainerConfigError"):
             reason_seen = wr
             q = _quote_raw(evidence.get("pod_status"),
-                           r'"reason"\s*:\s*"' + wr + '"')
+                           r'"reason"\s*:\s*"' + re.escape(wr_raw) + '"')
             if q:
                 d.cite("pod-status", q, primary=True)
     event_hits = _find_events(_events_text(evidence),
@@ -342,6 +371,13 @@ def _match_pending(d, evidence, pod, pvc, nodes, deployment,
     sched_events = _find_events(_events_text(evidence),
                                 "failedscheduling", "unschedulable",
                                 "nodes are available")
+    init_crash = any(
+        (_waiting_reason(cs) or "").startswith("Init:")
+        for cs in _container_statuses(pod or {})
+    )
+    if init_crash:
+        return False  # an init-container crash is a crash-loop, not a
+        # scheduling problem — let the crashloop signature claim it
     if phase != "Pending" and not sched_events:
         return False   # a taint mention alone is not a scheduling verdict
     claimed = not _claimed(d)
@@ -672,25 +708,34 @@ def _match_crashloop(d, evidence, pod, pvc, nodes, deployment,
         return False  # a more specific matcher (OOM, probe...) owns the verdict
     looping = False
     exit_code = None
+    is_init = False
     raw_pod = evidence.get("pod_status")
     for cs in _container_statuses(pod or {}):
         restarts = cs.get("restartCount") or 0
-        if _waiting_reason(cs) == "CrashLoopBackOff" or (
+        waiting = _waiting_reason(cs) or ""
+        if waiting == "CrashLoopBackOff" or waiting.startswith("Init:") or (
             restarts > 0 and _last_terminated(cs)
         ):
             looping = True
-            q = _quote_raw(raw_pod, r'"restartCount"\s*:\s*\d+')
+            is_init = is_init or waiting.startswith("Init:")
+            window = _container_window(raw_pod, cs.get("name", ""))
+            q = _quote_raw(window, r'"restartCount"\s*:\s*\d+')
             if q:
                 d.cite("pod-status", q, primary=True)
             last = _last_terminated(cs)
             if last is not None:
                 exit_code = last.get("exitCode")
-                q = _quote_raw(raw_pod, r'"exitCode"\s*:\s*\d+')
+                q = _quote_raw(window, r'"exitCode"\s*:\s*\d+')
                 if q:
                     d.cite("pod-status", q)
     if not looping:
         return False
     d.failure_mode = "CrashLoopBackOff"
+    if is_init:
+        d.summary_parts.append(
+            "The failure is in an INIT container — the main container never "
+            "starts."
+        )
     tail = (previous_logs or "").strip().lower()
     app_error = any(marker in tail for marker in
                     ("traceback", "exception", "error:", "panic:",
@@ -730,6 +775,17 @@ def _match_crashloop(d, evidence, pod, pvc, nodes, deployment,
         d.hypothesize("OOMKill", "unknown",
                       "Exit 137 without an explicit OOMKilled reason is "
                       "ambiguous; check the kernel events.")
+    elif exit_code == 143:
+        d.root_cause_category = "sigterm-repeated"
+        d.summary_parts.append(
+            "The container exits 143 (SIGTERM) repeatedly — something "
+            "terminates it during startup (lifecycle hook, sidecar "
+            "shutdown, or an explicit kill)."
+        )
+        d.hypothesize("A lifecycle preStop/termination handler or manager "
+                      "is stopping the process.", "unknown",
+                      "Exit 143 = SIGTERM; the source is not in this "
+                      "evidence.")
     elif exit_code is not None:
         d.root_cause_category = "application-error"
         d.summary_parts.append(

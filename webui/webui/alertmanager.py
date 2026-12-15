@@ -46,13 +46,74 @@ _LAST_AUTO: dict[str, float] = {}      # fingerprint → last auto-investigate t
 _SECRET = os.getenv("ALERTMANAGER_WEBHOOK_SECRET", "")
 _AUTO_SEVERITY = os.getenv("ALERTS_AUTO_SEVERITY", "critical").split(",")
 _COOLDOWN = float(os.getenv("ALERTS_AUTO_COOLDOWN_S", "600"))
+# Replay protection: requests must carry X-Timestamp (unix seconds) within
+# this tolerance, and an exact signature is accepted only once.
+_TIMESTAMP_TOLERANCE = float(os.getenv("ALERTS_TIMESTAMP_TOLERANCE_S", "300"))
+_SEEN_SIGNATURES: dict[str, float] = {}     # signature → ts (bounded)
+_SEEN_MAX = 500
+# Webhook rate limiting: sliding window per client IP (abuse guard on top
+# of the signature check; an attacker with the secret still cannot flood
+# the model gateway through this endpoint).
+_WEBHOOK_LIMIT_PER_MIN = int(os.getenv("ALERTS_WEBHOOK_RATE_LIMIT_PER_MIN",
+                                       "30"))
+_WEBHOOK_HITS: dict[str, list[float]] = {}
 
 
-def _verify_signature(raw: bytes, provided: str, secret: str) -> bool:
-    """Constant-time HMAC-SHA256 check; provided = 'sha256=<hex>'."""
+def _check_webhook_rate(client_ip: str) -> float | None:
+    """Return seconds-to-wait, or None when admitted."""
+    now = time.monotonic()
+    window = _WEBHOOK_HITS.setdefault(client_ip, [])
+    while window and now - window[0] >= 60.0:
+        window.pop(0)
+    if len(window) >= _WEBHOOK_LIMIT_PER_MIN:
+        return max(60.0 - (now - window[0]), 1.0)
+    window.append(now)
+    return None
+
+
+def _check_replay(provided: str, timestamp_header: str) -> str | None:
+    """Reject replays: stale timestamps and exact-signature duplicates.
+
+    Returns a rejection reason, or None when fresh.
+    """
+    now = time.time()
+    try:
+        ts = float(timestamp_header)
+    except (TypeError, ValueError):
+        return "missing or invalid X-Timestamp header"
+    if abs(now - ts) > _TIMESTAMP_TOLERANCE:
+        return f"X-Timestamp outside the {_TIMESTAMP_TOLERANCE:.0f}s window"
+    with _seen_lock:
+        if provided in _SEEN_SIGNATURES:
+            return "replayed request (signature already used)"
+        _SEEN_SIGNATURES[provided] = now
+        if len(_SEEN_SIGNATURES) > _SEEN_MAX:
+            # forget the oldest half
+            for key, _ in sorted(_SEEN_SIGNATURES.items(),
+                                 key=lambda kv: kv[1])[:_SEEN_MAX // 2]:
+                _SEEN_SIGNATURES.pop(key, None)
+    return None
+
+
+import threading as _threading
+_seen_lock = _threading.Lock()
+
+
+def _verify_signature(raw: bytes, provided: str, secret: str,
+                      timestamp: str = "") -> bool:
+    """Constant-time HMAC-SHA256 check; provided = 'sha256=<hex>'.
+
+    The signature covers the BODY **and the X-Timestamp value** — so a
+    genuine re-send of the same alert (Alertmanager repeats payloads) with
+    a fresh timestamp has a unique signature, while a captured request
+    replayed verbatim (same body, same timestamp) is rejected twice: by
+    the seen-signature store and by the timestamp window.
+    """
     if not provided.startswith("sha256="):
         return False
-    expected = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+    material = raw + b"\n" + timestamp.encode() if timestamp else raw
+    expected = hmac.new(secret.encode(), material,
+                        hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, provided[7:])
 
 
@@ -183,6 +244,13 @@ def register_alertmanager_endpoints(app, agent, agent_lock) -> None:
 
     @app.post("/api/alerts/webhook")
     async def alerts_webhook(request: Request):
+        client_ip = request.client.host if request.client else "unknown"
+        rate = _check_webhook_rate(client_ip)
+        if rate is not None:
+            return JSONResponse(
+                {"error": "webhook rate limit exceeded"},
+                status_code=429,
+                headers={"Retry-After": str(int(rate) + 1)})
         if not _SECRET:
             return JSONResponse(
                 {"error": "Alertmanager webhook disabled — set "
@@ -190,9 +258,13 @@ def register_alertmanager_endpoints(app, agent, agent_lock) -> None:
                 status_code=403)
         raw = await request.body()
         provided = request.headers.get("X-Signature-256", "")
-        if not _verify_signature(raw, provided, _SECRET):
+        ts_header = request.headers.get("X-Timestamp", "")
+        if not _verify_signature(raw, provided, _SECRET, ts_header):
             return JSONResponse({"error": "invalid or missing signature"},
                                 status_code=401)
+        replay = _check_replay(provided, ts_header)
+        if replay:
+            return JSONResponse({"error": replay}, status_code=401)
         try:
             payload = json.loads(raw or b"{}")
         except json.JSONDecodeError:

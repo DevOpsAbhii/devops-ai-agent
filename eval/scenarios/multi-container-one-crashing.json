@@ -1,0 +1,16 @@
+{
+ "name": "multi-container-one-crashing",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Running\", \"containerStatuses\": [{\"name\": \"sidecar\", \"restartCount\": 0, \"state\": {\"running\": {\"startedAt\": \"2026-12-14T09:00:00Z\"}}}, {\"name\": \"app\", \"restartCount\": 7, \"state\": {\"waiting\": {\"reason\": \"CrashLoopBackOff\"}}, \"lastState\": {\"terminated\": {\"reason\": \"Error\", \"exitCode\": 1}}}]}}",
+  "previous_logs": "Traceback (most recent call last):\nModuleNotFoundError: no module named 'db'"
+ },
+ "expect": {
+  "failure_mode": "CrashLoopBackOff",
+  "root_cause_category": "application-error",
+  "confidence_min": "high",
+  "evidence_must_cite": [
+   "pod-status",
+   "previous-logs"
+  ]
+ }
+}

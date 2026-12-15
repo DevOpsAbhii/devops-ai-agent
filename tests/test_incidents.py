@@ -87,6 +87,42 @@ class IncidentStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             update_outcome(os.path.basename(path), "magic")
 
+    def test_saved_incidents_are_redacted(self):
+        # retention hygiene: a secret that reached the problem/summary
+        # text must not be persisted for months in the incident store
+        save_incident(
+            "checkout outage, api_key: AbCdEf1234567890abcdef in logs",
+            diagnosis={"root_cause_category": "application-error",
+                       "summary": "token ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456 "
+                                  "in the stack trace"},
+        )
+        stored = open(os.path.join(self.dir, os.listdir(self.dir)[0]),
+                      encoding="utf-8").read()
+        self.assertNotIn("AbCdEf1234567890abcdef", stored)
+        self.assertNotIn("ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456", stored)
+        self.assertIn("[REDACTED", stored)
+
+    def test_category_only_match_is_flagged_weak(self):
+        save_incident("nginx restarted by certbot renewal",
+                      diagnosis={"root_cause_category": "OOMKilled"})
+        hits = find_similar("completely different OOM story about java pods",
+                            category="OOMKilled")
+        self.assertEqual(len(hits), 1)
+        self.assertTrue(hits[0]["weak_match"],
+                        "a category-only match must not present as a "
+                        "confident match")
+        text = render_recall("completely different OOM story about java pods",
+                             "OOMKilled")
+        self.assertIn("weak match", text)
+
+    def test_unresolved_outcome_is_flagged(self):
+        save_incident("flapping ingress controller",
+                      diagnosis={"root_cause_category": "rollout-degraded"},
+                      outcome="unresolved")
+        text = render_recall("flapping ingress controller",
+                             "rollout-degraded")
+        self.assertIn("UNRESOLVED", text)
+
     def test_unwritable_dir_never_raises(self):
         os.environ["DEVOPSIQ_INCIDENTS_DIR"] = "/proc/nope/incidents"
         try:

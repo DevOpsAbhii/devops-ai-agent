@@ -328,6 +328,84 @@ SCENARIOS = [
     }, "RolloutStalled", "rollout-stalled-replicaset", "medium",
         ["replicasets"]),
 
+    # ---------------- multi-container + init + ambiguous + false positives --
+    ("multi-container-one-crashing", {
+        "pod_status": pod(containers=[
+            cs(name="sidecar", running=True),
+            cs(name="app", restarts=7, waiting="CrashLoopBackOff",
+               last={"reason": "Error", "exitCode": 1}),
+        ]),
+        "previous_logs": "Traceback (most recent call last):\n"
+                         "ModuleNotFoundError: no module named 'db'",
+    }, "CrashLoopBackOff", "application-error", "high",
+        ["pod-status", "previous-logs"]),
+    ("multi-container-oom-second", {
+        "pod_status": pod(containers=[
+            cs(name="proxy", running=True),
+            cs(name="worker", restarts=5, waiting="CrashLoopBackOff",
+               last=oom_terminated()),
+        ]),
+        "events": ev("5m  Warning  OOMKilled  pod/app  "
+                     "Memory cgroup out of memory: Killed process 1"),
+    }, "CrashLoopBackOff", "OOMKilled", "high", ["pod-status", "events"]),
+    ("init-crash-exit1", {
+        "pod_status": pod(phase="Pending", containers=[
+            cs(name="app", restarts=0, waiting="Init:CrashLoopBackOff",
+               last={"reason": "Error", "exitCode": 1}),
+        ]),
+        "previous_logs": "Traceback (most recent call last):\n"
+                         "RuntimeError: migration failed",
+    }, "CrashLoopBackOff", "application-error", "high",
+        ["pod-status", "previous-logs"]),
+    ("init-image-pull", {
+        "pod_status": pod(phase="Pending", containers=[
+            cs(name="app", restarts=0,
+               waiting="Init:ErrImagePull"),
+        ]),
+        "events": ev("2m  Warning  FailedToPullImage  pod/app  "
+                     "manifest for init-sync:2.0 not found"),
+    }, "ImagePullBackOff", "image-not-found", "high",
+        ["pod-status", "events"]),
+    ("false-positive-host-oom-event", {
+        # host/kernel OOM on a NODE must not crash-loop a healthy pod
+        "pod_status": pod(containers=[cs(running=True)]),
+        "events": ev("3m  Warning  OOMKilling  node/worker-1  "
+                     "Memory cgroup out of memory: Killed process 1234 "
+                     "(java)"),
+    }, "Healthy", "none-detected", "medium", ["pod-status"]),
+    ("false-positive-taint-event-healthy-pod", {
+        "pod_status": pod(containers=[cs(running=True)]),
+        "events": ev("2m  Normal  TaintManager  node/worker-1  "
+                     "marked with taint"),
+    }, "Healthy", "none-detected", "medium", ["pod-status"]),
+    ("ambiguous-137-clean-previous-logs", {
+        "pod_status": pod(containers=[cs(restarts=8,
+                                         waiting="CrashLoopBackOff",
+                                         last={"reason": "Error",
+                                               "exitCode": 137})]),
+        "previous_logs": "handling request 9001\nhandling request 9002",
+    }, "CrashLoopBackOff", "sigkill-137-unconfirmed", "medium",
+        ["pod-status"]),
+    ("exit143-sigterm-loop", {
+        "pod_status": pod(containers=[cs(restarts=6,
+                                         waiting="CrashLoopBackOff",
+                                         last={"reason": "Error",
+                                               "exitCode": 143})]),
+    }, "CrashLoopBackOff", "sigterm-repeated", "medium", ["pod-status"]),
+    ("readiness-only-no-restarts", {
+        "pod_status": pod(containers=[cs(running=True)]),
+        "events": ev("2m  Warning  Unhealthy  pod/app  "
+                     "Readiness probe failed: dial timeout"),
+    }, "ProbeRestartLoop", "probe-failure", "medium", ["events"]),
+    ("negative-ingress-event-healthy-pod", {
+        # the POD is healthy; the ingress issue is outside its scope and
+        # the engine must not invent a diagnosis for evidence it cannot
+        # analyze — report pod health, note nothing else
+        "pod_status": pod(containers=[cs(running=True)]),
+        "events": ev("1m  Warning  HostMismatch  ingress/app-ingress  "
+                     "requested host does not match any rule"),
+    }, "Healthy", "none-detected", "medium", ["pod-status"]),
+
     # ---------------- unknown (honest gaps) ----------------
     ("unknown-eviction", {
         "events": ev("1m  Normal  Evicted  pod/app  The node was low on "
@@ -339,6 +417,11 @@ SCENARIOS = [
 
 def main():
     os.makedirs(OUT, exist_ok=True)
+    # the corpus must EXACTLY match this generator — stale files from
+    # renamed/removed scenarios would silently corrupt the baseline
+    for stale in os.listdir(OUT):
+        if stale.endswith(".json"):
+            os.remove(os.path.join(OUT, stale))
     count = 0
     for name, evidence, mode, category, conf, cite in SCENARIOS:
         scenario = {

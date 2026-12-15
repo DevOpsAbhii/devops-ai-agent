@@ -1,0 +1,14 @@
+{
+ "name": "exit143-sigterm-loop",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Running\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 6, \"state\": {\"waiting\": {\"reason\": \"CrashLoopBackOff\"}}, \"lastState\": {\"terminated\": {\"reason\": \"Error\", \"exitCode\": 143}}}]}}"
+ },
+ "expect": {
+  "failure_mode": "CrashLoopBackOff",
+  "root_cause_category": "sigterm-repeated",
+  "confidence_min": "medium",
+  "evidence_must_cite": [
+   "pod-status"
+  ]
+ }
+}

@@ -110,7 +110,78 @@ severity-gated (`ALERTS_AUTO_SEVERITY`, default `critical`).
 - No tool talks to the internet; only the model gateway and (optionally)
   Slack receive anything.
 
-## 7. Reporting a vulnerability
+## 7. Docker socket exposure
+
+The Docker tools run the `docker` CLI, which talks to `/var/run/docker.sock`.
+That socket is **root-equivalent**: anyone with access to it can start
+privileged containers, mount the host filesystem, or control the daemon.
+The agent's allowlist restricts it to read-only verbs (`ps`, `inspect`,
+`logs`, `stats`, `images`, `networks`, `volumes`, `system df`,
+`compose ls/ps`) — but the socket ITSELF would allow far more if any
+other process (or a compromised CLI binary) used it.
+
+Safest practical deployment, in increasing order of exposure:
+
+1. **Run the agent as a non-root user in the `docker` group** — the
+   default assumption of this repo. Read-only verbs keep the agent safe;
+   the group grants the socket access.
+2. **Use a socket proxy** (e.g. a sidecar that exposes a filtered
+   Docker API allowing only GET endpoints). The docker CLI honors
+   `DOCKER_HOST`, so pointing it at
+   `DOCKER_HOST=tcp://127.0.0.1:2375` with the proxy restricts even
+   accidental writes at the daemon boundary:
+   ```bash
+   DOCKER_HOST=tcp://127.0.0.1:2375 devopsiq
+   ```
+3. **Do not mount the raw socket into the agent's container** when
+   running the Docker image — mount the proxy's TCP endpoint instead
+   (`-e DOCKER_HOST=tcp://host.docker.internal:2375`).
+
+The Kubernetes equivalents are documented in §1: no `get secret`, only
+read verbs, and RBAC should grant the agent's ServiceAccount exactly
+`get/list/watch` on pods, events, deployments, endpoints, ingress,
+replicasets, nodes and PVCs — never `patch/update/delete/create`.
+
+## 8. External network communication — the complete list
+
+Everything the agent can send off-machine, exhaustively:
+
+| Integration | Destination | What is sent | When |
+| --- | --- | --- | --- |
+| Model gateway (default) | `https://devopsiq-gateway-abhi.fly.dev/v1` | chat request: conversation history including tool output (redacted, §2) | every model call |
+| Model gateway (own key) | `https://api.modelgo.ai/v1` or `MODELGO_BASE_URL` | same | every model call |
+| Prometheus / Loki / Grafana | operator-set endpoints (`PROMETHEUS_URL`, `LOKI_URL`, `GRAFANA_URL`) | read-only query strings (PromQL/LogQL) | only when configured and the model queries |
+| New Relic | `api.newrelic.com` (+ `NEW_RELIC_API_KEY`) | NRQL queries | only when configured |
+| Slack | `SLACK_WEBHOOK_URL` | incident name, severity, problem, RCA summary (≤1500 chars) | only after auto-investigations, only when configured |
+| Alertmanager | ← inbound `/api/alerts/webhook` | receives alert payloads (authenticated, §5) | when configured |
+
+Nothing else transmits: no telemetry, no analytics, no crash reporting,
+no auto-update phone-home. Incident files, conversations, investigations
+and audit logs stay in `~/.devops-ai-agent/`.
+
+## 9. Dashboard and API security
+
+- **Binds `127.0.0.1` by default** (`DEVOPSIQ_WEB_HOST`). The UI has NO
+  authentication — it must not be exposed to a network.
+- **No CORS headers are ever emitted**: browsers apply the same-origin
+  policy by default, so a malicious web page cannot read the API from a
+  visitor's browser.
+- Every response carries `X-Frame-Options: DENY` (no clickjacking),
+  `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer`.
+- `/api/alerts/webhook` is closed (403) until
+  `ALERTMANAGER_WEBHOOK_SECRET` is set; then HMAC-SHA256 over
+  `body + X-Timestamp`, constant-time compared, with replay protection
+  (±300 s timestamp window + seen-signature store) and per-IP rate
+  limiting (30/min, `ALERTS_WEBHOOK_RATE_LIMIT_PER_MIN`).
+- **Senders must use sub-second timestamps** (`time.time()`, not
+  `int(time.time())`): the signature covers `body + timestamp`, so two
+  distinct requests in the same wall-clock second need distinct
+  timestamps to not collide with the replay store.
+- `/api/cancel` is unauthenticated **on purpose** — it can only stop the
+  running exchange (read-only work); it starts nothing. Still: localhost
+  only.
+
+## 10. Reporting a vulnerability
 
 Open a private security advisory via GitHub (Security → Advisories) —
 do not open a public issue.

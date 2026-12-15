@@ -39,6 +39,23 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Offline test suite
         run: python -m unittest discover -s tests
+      - name: RCA evaluation (regression gate)
+        run: |
+          python eval/run_eval.py --json > eval-report.json
+          python eval/run_eval.py | tee "$GITHUB_STEP_SUMMARY"
+          if grep -q '"failed": 0' eval-report.json; then
+            echo "✅ RCA accuracy 100% — no regressions" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::RCA evaluation regressions — see eval-report.json"
+            exit 1
+          fi
+      - name: Publish eval report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rca-eval-report
+          path: eval-report.json
+          if-no-files-found: ignore
 
   pypi:
     needs: test

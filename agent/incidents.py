@@ -29,6 +29,8 @@ import re
 import time
 from pathlib import Path
 
+from tools.sanitize import redact_secrets
+
 _WORD = re.compile(r"[a-z0-9]{3,}")
 _STOP = {
     "the", "and", "for", "with", "why", "what", "how", "pod", "pods",
@@ -56,6 +58,19 @@ def save_incident(problem: str, diagnosis: dict | None = None,
                   source: str = "rca") -> str | None:
     """Persist one incident; returns its path, or None on failure (never
     raises — saving knowledge must not break an investigation)."""
+    # Retention hygiene: incidents persist for a long time — every text
+    # field is redacted with the same engine as tool output, so a secret
+    # that slipped past one path is still not stored forever.
+    problem = redact_secrets(problem or "")
+    diagnosis = {
+        k: redact_secrets(str(v)) if v is not None else v
+        for k, v in (diagnosis or {}).items()
+    }
+    evidence = [
+        {**e, "quote": redact_secrets(str(e.get("quote", "")))}
+        for e in (evidence or [])
+    ]
+    remediation = [redact_secrets(str(r)) for r in (remediation or [])]
     try:
         record = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -106,17 +121,21 @@ def update_outcome(path_or_prefix: str, outcome: str) -> bool:
     return False
 
 
-def _similarity(problem: str, record: dict, category: str | None) -> float:
-    """0..1 — category match dominates; tokens refine."""
+def _similarity(problem: str, record: dict,
+                category: str | None) -> tuple[float, bool]:
+    """(0..1 score, weak_match flag) — category match dominates; tokens
+    refine. A category-only match (zero problem-token overlap) is capped
+    and flagged: the same category recurs across unrelated incidents."""
     score = 0.0
     if category and record.get("root_cause_category") == category:
         score += 0.5
     have = _tokens(problem)
     known = _tokens(record.get("problem") or "") | _tokens(
         record.get("summary") or "")
-    if have and known:
-        score += 0.5 * len(have & known) / len(have | known)
-    return min(1.0, round(score, 3))
+    overlap = (len(have & known) / len(have | known)) if have and known else 0.0
+    score += 0.5 * overlap
+    weak = score > 0 and overlap < 0.15   # matched on category alone
+    return min(1.0, round(score, 3)), weak
 
 
 def find_similar(problem: str, category: str | None = None,
@@ -130,11 +149,12 @@ def find_similar(problem: str, category: str | None = None,
                 record = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 continue
-            score = _similarity(problem, record, category)
+            score, weak = _similarity(problem, record, category)
             if score <= 0.05:
                 continue
             results.append({
                 "similarity": score,
+                "weak_match": weak,
                 "ts": record.get("ts"),
                 "problem": record.get("problem"),
                 "failure_mode": record.get("failure_mode"),
@@ -159,15 +179,19 @@ def render_recall(problem: str, category: str | None = None) -> str | None:
         return None
     lines = [f"Known similar incidents ({len(hits)}):"]
     for h in hits:
-        lines.append(
-            f"  - [{h['similarity']:.0%} match] {h['ts']} — "
-            f"{h['problem']}"
-        )
+        prefix = ("  - [weak match — same category, different situation; "
+                  "verify relevance] "
+                  if h.get("weak_match") else
+                  f"  - [{h['similarity']:.0%} match] ")
+        lines.append(f"{prefix}{h['ts']} — {h['problem']}")
         lines.append(f"      root cause: {h['root_cause_category']} — "
                      f"{h['summary'] or '(no summary)'}")
         if h["remediation"]:
             lines.append(f"      fixed by: {h['remediation'][0]}"
                          + (" (+%d more)" % (len(h["remediation"]) - 1)
                             if len(h["remediation"]) > 1 else ""))
-        lines.append(f"      outcome: {h['outcome']}")
+        outcome_note = ""
+        if h["outcome"] == "unresolved":
+            outcome_note = " — UNRESOLVED: treat as unverified knowledge"
+        lines.append(f"      outcome: {h['outcome']}{outcome_note}")
     return "\n".join(lines)

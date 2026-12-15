@@ -77,6 +77,88 @@ class RedactionTests(unittest.TestCase):
         self.assertIn("[REDACTED:aws-access-key]", out)
 
 
+class SanitizationHardeningTests(unittest.TestCase):
+    """Unusual credential shapes: quoted values, encoded secrets,
+    YAML multiline blocks, Unicode values, structured JSON data."""
+
+    def test_quoted_value_with_spaces_is_fully_redacted(self):
+        # a JSON/YAML quoted value may contain spaces — the tail must not
+        # leak after the first token is redacted
+        clean = redact_secrets('"password": "hunter 2 hunter"')
+        self.assertNotIn("hunter", clean)
+        self.assertIn("[REDACTED:password-field]", clean)
+
+    def test_structured_json_password(self):
+        blob = json.dumps({"username": "svc-app",
+                           "password": "P@ssw0rd-Extra Long",
+                           "port": 5432})
+        clean = redact_secrets(blob)
+        self.assertNotIn("P@ssw0rd", clean)
+        self.assertIn("username", clean)   # structure stays readable
+        self.assertIn("svc-app", clean)
+
+    def test_base64_secret_after_key(self):
+        clean = redact_secrets(
+            "secret: aGVsbG8gd29ybGQgdGhpcyBpcyBhIGxvbmcgc2VjcmV0X3ZhbHVl")
+        self.assertNotIn("aGVsbG8gd29ybGQ", clean)
+        self.assertIn("[REDACTED", clean)
+
+    def test_base64_without_secret_key_is_left_alone(self):
+        # an ordinary base64 blob (e.g. an image manifest) is NOT a secret
+        blob = "data: aGVsbG8gd29ybGQgdGhpcyBpcyBhIGxvbmcgYmFzZTY0"
+        self.assertEqual(redact_secrets(blob), blob)
+
+    def test_unicode_password_value(self):
+        clean = redact_secrets("пароль: секретное-значение-12345")
+        self.assertNotIn("секретное-значение-12345", clean)
+
+    def test_ipv6_connection_string(self):
+        clean = redact_secrets(
+            "connect to mongodb://svc-user:s3cret@[::1]:27017/db")
+        self.assertNotIn("s3cret", clean)
+        self.assertIn("[REDACTED:connection-string]", clean)
+
+    def test_postgres_url_ipv4_still_redacted(self):
+        clean = redact_secrets(
+            "postgresql://admin:hunter2@db.internal:5432/prod")
+        self.assertNotIn("hunter2", clean)
+
+    def test_github_fine_grained_pat(self):
+        clean = redact_secrets(
+            "token github_pat_11ABCDEF0123456789abcdefg in headers")
+        self.assertNotIn("github_pat_11ABCDEF", clean)
+
+    def test_yaml_multiline_first_line(self):
+        # YAML block scalars: the FIRST line after the key is redacted
+        clean = redact_secrets("password: hunter2-secret-value\n"
+                               "  extra: retained")
+        self.assertNotIn("hunter2-secret-value", clean)
+        self.assertIn("extra: retained", clean)
+
+    def test_multiline_private_key_block(self):
+        blob = ("-----BEGIN PRIVATE KEY-----\n"
+                "MIIEvQIBADANBg\nline2\nline3\n"
+                "-----END PRIVATE KEY-----\nrest is public")
+        clean = redact_secrets(blob)
+        self.assertNotIn("MIIEvQIBADANBg", clean)
+        self.assertIn("rest is public", clean)
+
+    def test_registry_output_path_redacts_structured_data(self):
+        def leaky(args):
+            return json.dumps({"event": "auth-failed",
+                               "password": "Sup3r-Secret-Value!",
+                               "user": "svc"})
+
+        register(Tool(name="_sec_json", description="probe",
+                      parameters={"type": "object", "properties": {}},
+                      executor=leaky))
+        self.addCleanup(_TOOLS.pop, "_sec_json")
+        out = execute_tool("_sec_json", "{}")
+        self.assertNotIn("Sup3r-Secret-Value", out)
+        self.assertIn("auth-failed", out)
+        self.assertIn("svc", out)
+
+
 class AuditTests(unittest.TestCase):
     """Every tool call leaves a JSONL trace; best-effort never raises."""
 

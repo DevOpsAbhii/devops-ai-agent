@@ -40,6 +40,8 @@ if ROOT not in _sys.path:
 import agent.agent as _agent_reg  # noqa: E402 — registers every tool
 from tools.registry import get_tools as _get_tools  # noqa: E402
 TOOL_COUNT = len(_get_tools())
+from tools.registry import count_domains as _count_domains
+DOMAIN_COUNT = _count_domains()
 OUT = os.path.join(ROOT, "DevOps_AI_Agent_Documentation.pdf")
 
 # --------------------------------------------------------------------------- #
@@ -220,7 +222,7 @@ story += [
         ["Language", "Python 3.10+ (stdlib tools + openai SDK + python-dotenv)"],
         ["Phases complete", "1 – 15  (Phase 15: zero-setup model gateway — "
                             "no API key on any user's machine)"],
-        ["Tools", f"{TOOL_COUNT} real, read-only tools across 18 domains"],
+        ["Tools", f"{TOOL_COUNT} real, read-only tools across {DOMAIN_COUNT} domains"],
         ["Latest release", "v0.1.8 — devopsiq on PyPI + GHCR image "
                            "(multi-arch); zero-setup via the model gateway, "
                            "ModelGo backend, approval gate, streaming, "
@@ -261,7 +263,7 @@ story += [
         "Holds a conversation with GLM 5.3 through the bundled model "
         "gateway (proxy/) to ModelGo's OpenAI-compatible endpoint — with "
         "no API key on the user's machine.",
-        f"Has {TOOL_COUNT} real, read-only tools across eighteen domains: host facts, "
+        f"Has {TOOL_COUNT} real, read-only tools across {DOMAIN_COUNT} domains: host facts, "
         "Kubernetes (12), Linux system (9), Windows host (10), "
         "Docker + Compose (10), Terraform (3), Helm (3), Argo CD (2), "
         "Istio (1), Trivy (1), git/GitHub + Actions (7), cloud identity "

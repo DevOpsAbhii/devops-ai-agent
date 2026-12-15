@@ -1,0 +1,16 @@
+{
+ "name": "init-image-pull",
+ "evidence": {
+  "pod_status": "$ kubectl get pod x -o json\n{\"status\": {\"phase\": \"Pending\", \"containerStatuses\": [{\"name\": \"app\", \"restartCount\": 0, \"state\": {\"waiting\": {\"reason\": \"Init:ErrImagePull\"}}}]}}",
+  "events": "LAST SEEN  TYPE      REASON      OBJECT           MESSAGE\n2m  Warning  FailedToPullImage  pod/app  manifest for init-sync:2.0 not found"
+ },
+ "expect": {
+  "failure_mode": "ImagePullBackOff",
+  "root_cause_category": "image-not-found",
+  "confidence_min": "high",
+  "evidence_must_cite": [
+   "pod-status",
+   "events"
+  ]
+ }
+}

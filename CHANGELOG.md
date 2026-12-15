@@ -33,8 +33,24 @@ automatically when its `vX.Y.Z` tag is pushed (see
   when a tool count no longer matches the registry (the 58/61/76/81
   drift class); the PDF generators now derive counts from the registry
   at generation time.
-- Eval corpus grows to 42 scenarios (service endpoints, rollout-stall
-  ReplicaSets, negative controls). 341 tests passing.
+- **Quality/security pass:** eval corpus to 52 scenarios (multi-container,
+  init-container, ambiguous exit-137, SIGTERM loops, false-positive
+  guards: host-level OOM events and stray taint events can no longer
+  mislabel a healthy pod); engine citations are container-anchored (a
+  multi-container pod can no longer cite a healthy container's
+  restartCount); init-container crashes (Init:*) classify as
+  CrashLoopBackOff, not Pending. Alertmanager gains replay protection
+  (X-Timestamp ±300 s + seen-signature store — signatures cover body AND
+  timestamp, senders must use sub-second timestamps), per-IP webhook
+  rate limiting, and the timestamps-in-HMAC fix that lets Alertmanager's
+  genuine re-sends deduplicate instead of being rejected as replays.
+  Incident retention redacts every stored field with the tool-output
+  engine; category-only recall matches are flagged as weak; unresolved
+  outcomes are labeled as unverified knowledge. The web server emits
+  security headers (X-Frame-Options DENY, nosniff, no-referrer).
+  SECURITY.md: Docker socket exposure and DOCKER_HOST socket-proxy
+  guidance, the exhaustive external-communication list, and dashboard/
+  CORS security notes. 359 tests passing.
 
 ## [0.4.0] — 2026-12-14
 
