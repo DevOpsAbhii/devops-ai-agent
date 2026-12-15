@@ -8,6 +8,10 @@ automatically when its `vX.Y.Z` tag is pushed (see
 
 ## [Unreleased]
 
+(none)
+
+## [0.4.1] — 2026-12-15
+
 ### Fixed
 - **Synchronization pass:** documentation counts fully synchronized with
   the registry (84 tools / 16 domains) — stale 61/81 library references
